@@ -36,6 +36,7 @@ class Flow(Base):
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     name: Mapped[str] = mapped_column(String(120), nullable=False)
     enabled: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=1)
+    doc: Mapped[str | None] = mapped_column(Text)
     spec: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict,
                                        server_default=text("'{}'::jsonb"))
     version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
@@ -54,6 +55,7 @@ class FlowVersion(Base):
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     flow_id: Mapped[int] = mapped_column(BigInteger, nullable=False, index=True)
     version: Mapped[int] = mapped_column(Integer, nullable=False)
+    doc: Mapped[str | None] = mapped_column(Text)
     spec: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict,
                                        server_default=text("'{}'::jsonb"))
     updated_by: Mapped[str | None] = mapped_column(String(64))
@@ -118,7 +120,21 @@ class FlowRun(Base):
 
 TABLES = [Flow, FlowVersion, Trigger, TriggerFlow, FlowRun]
 
+# 2026-11-30 文档管工作流：`create_all` 只建缺的表，补不了已存在表的新列，
+# 这里补一遍（幂等，重启多少次都一样）。draft 两列是中间过程的产物，已废弃，删掉。
+EXTRA_COLUMNS = [
+    'ALTER TABLE wf_flow ADD COLUMN IF NOT EXISTS doc text',
+    'ALTER TABLE wf_flow DROP COLUMN IF EXISTS draft',
+    'ALTER TABLE wf_flow_version ADD COLUMN IF NOT EXISTS doc text',
+    'ALTER TABLE wf_flow_run DROP COLUMN IF EXISTS draft',
+]
+
 
 def ensure_tables() -> None:
+    from sqlalchemy import text as _text
+
     from app.core.database import wf_engine
     Base.metadata.create_all(bind=wf_engine, tables=[t.__table__ for t in TABLES])
+    with wf_engine.begin() as conn:
+        for stmt in EXTRA_COLUMNS:
+            conn.execute(_text(stmt))

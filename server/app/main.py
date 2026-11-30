@@ -205,6 +205,9 @@ async def http_exception_handler(request: Request, exc: HTTPException):
         }
         if "required" in detail:
             payload["required"] = detail["required"]
+        # 逐条问题（哪一段、哪个槽位、怎么改）：接口文档承诺了 detail.errors，别在这里丢掉
+        if "errors" in detail:
+            payload["errors"] = detail["errors"]
     else:
         payload = {"code": f"HTTP_{exc.status_code}", "message": str(detail), "detail": None}
 

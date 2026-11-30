@@ -334,8 +334,8 @@ def run_flow(db: Session, flow: Flow, trigger: str = 'manual', dry: bool = False
         raise RunError(run.error) from exc
 
 
-def compile_flow(flow: Flow) -> dict:
-    spec = spec_mod.normalize(flow.spec or {})
+def compile_flow(flow: Flow, spec: dict | None = None) -> dict:
+    spec = spec_mod.normalize(spec if spec is not None else (flow.spec or {}))
     errors = spec_mod.validate(spec)
     if errors:
         return {'ok': False, 'errors': errors}

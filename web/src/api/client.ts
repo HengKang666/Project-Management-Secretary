@@ -24,6 +24,7 @@ export interface ApiError extends Error {
   code?: string
   status?: number
   required?: string[]
+  errors?: unknown[]
 }
 
 /**
@@ -92,6 +93,9 @@ function createClient(baseURL: string) {
       err.status = status
       if (detail && typeof detail === 'object' && detail.required) {
         err.required = detail.required
+      }
+      if (detail && typeof detail === 'object' && Array.isArray(detail.errors)) {
+        err.errors = detail.errors
       }
       return Promise.reject(err)
     }

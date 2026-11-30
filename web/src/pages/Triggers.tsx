@@ -184,13 +184,13 @@ export function TriggersTab() {
           </div>
 
           <div>
-            <div style={{ marginBottom: 4 }}>挂哪些工作流（按选择顺序跑）</div>
+            <div style={{ marginBottom: 4 }}>挂哪些工作流（只能挂已启用的，按选择顺序跑）</div>
             <Select mode="multiple" allowClear style={{ width: '100%' }} value={flowIds} onChange={setFlowIds}
               optionFilterProp="label" placeholder="选工作流"
               options={flows.map((f) => ({
                 value: f.id,
-                label: `${f.name}${f.complete ? '' : '（还没填完）'}`,
-                disabled: !f.complete,
+                label: f.enabled ? f.name : `${f.name}（未启用）`,
+                disabled: !f.enabled,
               }))} />
             <div style={{ marginTop: 4 }}>
               <Text type="secondary">没填完的工作流不能挂。停用的工作流会被跳过。</Text>

@@ -81,6 +81,11 @@ def _err(section: str, slot: str, message: str) -> dict:
     return {'section': section, 'slot': slot, 'message': message}
 
 
+def _dicts(v) -> list[dict]:
+    """列表里只认对象。模型或前端塞进一句话时不炸，交给后面的校验报出来。"""
+    return [x for x in (v if isinstance(v, list) else []) if isinstance(x, dict)]
+
+
 def validate(spec: dict) -> list[dict]:
     errors: list[dict] = []
     spec = spec or {}
@@ -90,7 +95,7 @@ def validate(spec: dict) -> list[dict]:
     write = spec.get('write') or {}
 
     db = str(src.get('db') or meta.BIZ)
-    tables = src.get('tables') or []
+    tables = _dicts(src.get('tables'))
     if not tables:
         errors.append(_err('source', 'tables', '至少要选一张来源表'))
 
@@ -122,7 +127,7 @@ def validate(spec: dict) -> list[dict]:
 
     refs = source_refs(spec)
 
-    for j in src.get('joins') or []:
+    for j in _dicts(src.get('joins')):
         left, right = str(j.get('left') or ''), str(j.get('right') or '')
         for side in (left, right):
             if side and side not in refs:
@@ -133,7 +138,7 @@ def validate(spec: dict) -> list[dict]:
             errors.append(_err('source', 'joins', '关联方式只能是内连或左连'))
 
     def check_filter(items, path):
-        for it in items or []:
+        for it in _dicts(items):
             kind = str(it.get('kind') or 'cond')
             if kind == 'group':
                 if str(it.get('op') or 'AND').upper() not in ('AND', 'OR'):
@@ -152,7 +157,7 @@ def validate(spec: dict) -> list[dict]:
 
     # calc
     seen = set()
-    for g in calc.get('grain') or []:
+    for g in _dicts(calc.get('grain')):
         name = str(g.get('name') or '').strip()
         ref = str(g.get('ref') or '').strip()
         if not name:
@@ -166,7 +171,7 @@ def validate(spec: dict) -> list[dict]:
         if ref not in refs:
             errors.append(_err('calc', 'grain', '分组列 %s 指向的 %s 不是已选的列' % (name, ref)))
 
-    for f in calc.get('fields') or []:
+    for f in _dicts(calc.get('fields')):
         name = str(f.get('name') or '').strip()
         text = str(f.get('expr') or '').strip()
         if not name:
@@ -197,8 +202,8 @@ def validate(spec: dict) -> list[dict]:
     # judge
     names = result_names(spec)
     allowed = names + [x for x in source_refs(spec).keys()]
-    for idx, rule in enumerate(judge.get('rules') or [], 1):
-        when = rule.get('when') or []
+    for idx, rule in enumerate(_dicts(judge.get('rules')), 1):
+        when = _dicts(rule.get('when'))
         if not when:
             errors.append(_err('judge', 'rules', '第 %d 条没有条件' % idx))
         for cond in when:
@@ -213,7 +218,6 @@ def validate(spec: dict) -> list[dict]:
             errors.append(_err('judge', 'rules', '第 %d 条没写命中还是不命中' % idx))
     if not (judge.get('rules') or []):
         errors.append(_err('judge', 'rules', '至少要有一条判断规则'))
-
     # write
     wtable = str(write.get('table') or '')
     wdb = str(write.get('db') or meta.BIZ)
@@ -225,7 +229,7 @@ def validate(spec: dict) -> list[dict]:
             errors.append(_err('write', 'table', '元数据里没有表 %s' % wtable))
         else:
             known = {c['name'] for c in info['columns']}
-            key = write.get('key') or []
+            key = _dicts(write.get('key'))
             if not key:
                 errors.append(_err('write', 'key', '没设匹配键'))
             for k in key:
@@ -239,9 +243,9 @@ def validate(spec: dict) -> list[dict]:
             key_cols = {str(k.get('target') or '') for k in key if k.get('target')}
             if uniques and not any(u <= key_cols for u in uniques):
                 errors.append(_err('write', 'key', '匹配键没盖住 %s 的唯一键，更新会写错行' % wtable))
-            if not write.get('map'):
+            if not _dicts(write.get('map')):
                 errors.append(_err('write', 'map', '没有一列要回填'))
-            for m in write.get('map') or []:
+            for m in _dicts(write.get('map')):
                 tgt = str(m.get('target') or '')
                 if tgt not in known:
                     errors.append(_err('write', 'map', '目标表没有列 %s' % tgt))
@@ -263,7 +267,9 @@ def normalize(spec: dict) -> dict:
     out: dict[str, Any] = {}
     for sec in ('source', 'calc', 'judge', 'write'):
         merged = dict(base[sec])
-        merged.update(spec.get(sec) or {})
+        sec_val = spec.get(sec)
+        if isinstance(sec_val, dict):
+            merged.update(sec_val)
         out[sec] = merged
     out['source'].setdefault('filter', {'op': 'AND', 'items': []})
     out['source'].setdefault('tables', [])
@@ -279,7 +285,7 @@ def normalize(spec: dict) -> dict:
 
 
 def uses_aggregate(spec: dict) -> bool:
-    for f in (spec.get('calc') or {}).get('fields') or []:
+    for f in _dicts((spec.get('calc') or {}).get('fields')):
         try:
             if Expr(str(f.get('expr') or '')).aggregated:
                 return True

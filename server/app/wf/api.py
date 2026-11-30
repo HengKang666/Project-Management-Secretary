@@ -1,9 +1,12 @@
 """工作流框架接口：`/api/flows`。
 
 文档（五段 spec）CRUD、编译预览、试跑、正式跑、触发器、运行记录、元数据。
+2026-11-30 起人只写文档：`/{id}/doc` 存文档并试跑，`/{id}/doc/publish` 才是「就这版」。
 旧接口 `/api/workflows` 原样保留，互不影响。
 """
 from __future__ import annotations
+
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.encoders import jsonable_encoder
@@ -13,7 +16,7 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db_wf as get_db
 from app.core.deps import CurrentActor, get_current_actor
-from app.wf import engine, meta, sched, spec as spec_mod
+from app.wf import brief, engine, meta, sched, spec as spec_mod
 from app.wf.models import Flow, FlowRun, FlowVersion, Trigger, TriggerFlow, ensure_tables
 
 router = APIRouter(prefix='/flows', tags=['工作流框架'])
@@ -64,10 +67,10 @@ def _last_run(db: Session, flow_id: int) -> dict | None:
             'elapsed_ms': row.elapsed_ms, 'dry_run': bool(row.dry_run)}
 
 
-def _flow_out(db: Session, f: Flow) -> dict:
+def _flow_out(db: Session, f: Flow, with_doc: bool = False) -> dict:
     spec = spec_mod.normalize(f.spec or {})
     errors = spec_mod.validate(spec)
-    return {
+    out = {
         'id': f.id, 'name': f.name, 'enabled': bool(f.enabled),
         'version': f.version, 'updated_by': f.updated_by, 'updated_at': f.updated_at,
         'spec': spec, 'summary': _spec_summary(spec),
@@ -75,6 +78,9 @@ def _flow_out(db: Session, f: Flow) -> dict:
         'last_run': _last_run(db, f.id),
         'note': spec.get('note') or '',
     }
+    if with_doc:
+        out['doc'] = str(f.doc or '')
+    return out
 
 
 # ── 元数据 ──────────────────────────────────────────────────────────────
@@ -223,7 +229,7 @@ def list_runs(flow_id: int | None = None, limit: int = 100, db: Session = Depend
     return _jr({'items': [{
         'id': r.id, 'flow_id': r.flow_id, 'flow_name': r.flow_name,
         'flow_version': r.flow_version, 'trigger': r.trigger, 'status': r.status,
-        'dry_run': bool(r.dry_run), 'started_at': r.started_at, 'finished_at': r.finished_at,
+        'dry_run': bool(r.dry_run), 'draft': bool(getattr(r, 'draft', 0)), 'started_at': r.started_at, 'finished_at': r.finished_at,
         'elapsed_ms': r.elapsed_ms, 'selected_n': r.selected_n, 'hit_n': r.hit_n,
         'written_n': r.written_n, 'error': r.error,
     } for r in rows]})
@@ -237,7 +243,7 @@ def run_detail(rid: int, db: Session = Depends(get_db),
         raise HTTPException(status_code=404, detail={'code': 'RUN_NOT_FOUND', 'message': '记录不存在'})
     return _jr({'id': r.id, 'flow_id': r.flow_id, 'flow_name': r.flow_name,
                 'flow_version': r.flow_version, 'trigger': r.trigger, 'status': r.status,
-                'dry_run': bool(r.dry_run), 'started_at': r.started_at,
+                'dry_run': bool(r.dry_run), 'draft': bool(getattr(r, 'draft', 0)), 'started_at': r.started_at,
                 'finished_at': r.finished_at, 'elapsed_ms': r.elapsed_ms,
                 'selected_n': r.selected_n, 'hit_n': r.hit_n, 'written_n': r.written_n,
                 'sql_text': r.sql_text, 'error': r.error})
@@ -267,7 +273,8 @@ async def create_flow(request: Request, db: Session = Depends(get_db),
                                      Flow.deleted_flag == 0)).scalars().first() is not None:
         raise HTTPException(status_code=409, detail={'code': 'NAME_TAKEN', 'message': '名字重复'})
     spec = spec_mod.normalize(body.get('spec') or spec_mod.blank())
-    f = Flow(name=name[:120], spec=spec, enabled=0, version=1, updated_by=actor.username)
+    f = Flow(name=name[:120], spec=spec, doc=str(body.get('doc') or brief.TEMPLATE),
+             enabled=0, version=1, updated_by=actor.username)
     db.add(f)
     db.commit()
     db.add(FlowVersion(flow_id=f.id, version=1, spec=spec, updated_by=actor.username))
@@ -279,13 +286,79 @@ async def create_flow(request: Request, db: Session = Depends(get_db),
 def get_flow(flow_id: int, db: Session = Depends(get_db),
              actor: CurrentActor = Depends(get_current_actor)):
     f = _flow_or_404(db, flow_id)
-    out = _flow_out(db, f)
-    vers = db.execute(select(FlowVersion).where(FlowVersion.flow_id == f.id)
-                      .order_by(FlowVersion.version.desc()).limit(50)).scalars().all()
-    out['versions'] = [{'version': v.version, 'updated_by': v.updated_by, 'at': v.created_at}
-                       for v in vers]
+    out = _flow_out(db, f, with_doc=True)
+    if not out['doc']:
+        # 老工作流第一次打开：用现有五段反写一份文档当起点，点了保存才落库
+        out['doc'] = brief.render_doc(f.spec or {}) if not brief.is_blank(f.spec or {}) \
+            else brief.TEMPLATE
     out['templates'] = _enum()
     return _jr(out)
+
+
+def _problems_body(spec: dict, errors: list[dict], code: str = 'SPEC_INVALID',
+                   message: str = '') -> HTTPException:
+    problems = brief.explain(spec, errors)
+    first = problems[0]['message'] if problems else ''
+    return HTTPException(status_code=422, detail={
+        'code': code,
+        'message': message or ('还有对不上的地方：%s' % first),
+        'errors': problems[:8],
+    })
+
+
+def _commit_spec(db: Session, f: Flow, spec: dict, doc: str, actor: CurrentActor) -> None:
+    """生效：五段、文档、版本号一起落库，留一份历史。"""
+    f.spec = spec
+    f.doc = doc
+    f.version = int(f.version or 1) + 1
+    f.updated_by = actor.username
+    db.add(FlowVersion(flow_id=f.id, version=f.version, doc=doc, spec=spec,
+                       updated_by=actor.username))
+    db.commit()
+
+
+# ── 文档 ↔ 五段：保存即生效 ─────────────────────────────────────────────
+@router.post('/{flow_id}/doc', summary='存文档：翻成五段，保存即生效')
+async def save_doc(flow_id: int, request: Request, db: Session = Depends(get_db),
+                   actor: CurrentActor = Depends(get_current_actor)):
+    f = _flow_or_404(db, flow_id)
+    body = await _body(request)
+    doc = str(body.get('doc') or '')
+    if len(doc.strip()) < 20:
+        raise HTTPException(status_code=422, detail={'code': 'DOC_TOO_SHORT',
+                                                    'message': '文档太短了，写不出要取什么、算什么'})
+    try:
+        out = brief.doc_to_spec(doc)
+    except brief.BriefError as exc:
+        raise HTTPException(status_code=422, detail={'code': 'BRIEF_FAILED',
+                                                    'message': str(exc)}) from exc
+    if out['problems']:
+        raise HTTPException(status_code=422, detail={
+            'code': 'SPEC_INVALID',
+            'message': '文档里有对不上的地方：%s' % out['problems'][0]['message'],
+            'errors': out['problems'][:8]})
+    compiled = engine.compile_flow(f, out['spec'])
+    if not compiled.get('ok'):
+        raise _problems_body(out['spec'], compiled.get('errors') or [], 'SPEC_INVALID')
+    _commit_spec(db, f, out['spec'], doc, actor)
+    return _jr(dict(_flow_out(db, f, with_doc=True), warnings=out['warnings']))
+
+
+@router.post('/{flow_id}/spec', summary='存五段：文档按配置重写，保存即生效')
+async def save_spec(flow_id: int, request: Request, db: Session = Depends(get_db),
+                    actor: CurrentActor = Depends(get_current_actor)):
+    f = _flow_or_404(db, flow_id)
+    body = await _body(request)
+    spec = spec_mod.normalize(body.get('spec') or {})
+    errors = spec_mod.validate(spec)
+    if errors:
+        raise _problems_body(spec, errors, 'SPEC_INVALID', '还有 %d 处没填对' % len(errors))
+    compiled = engine.compile_flow(f, spec)
+    if not compiled.get('ok'):
+        raise _problems_body(spec, compiled.get('errors') or [], 'SPEC_INVALID')
+    doc = brief.render_doc(spec)
+    _commit_spec(db, f, spec, doc, actor)
+    return _jr(_flow_out(db, f, with_doc=True))
 
 
 @router.put('/{flow_id}', summary='保存工作流（保存即校验）')
@@ -303,21 +376,17 @@ async def save_flow(flow_id: int, request: Request, db: Session = Depends(get_db
             raise HTTPException(status_code=409, detail={'code': 'NAME_TAKEN', 'message': '名字重复'})
         f.name = name[:120]
 
-    new_spec = None
-    if 'spec' in body:
-        new_spec = spec_mod.normalize(body.get('spec') or {})
-    want_spec = new_spec if new_spec is not None else spec_mod.normalize(f.spec or {})
-    errors = spec_mod.validate(want_spec)
-    if errors and (new_spec is not None or body.get('enabled')):
-        return _jr({'detail': {'code': 'SPEC_INVALID',
-                               'message': '文档还没填对：' + errors[0]['message'],
-                               'errors': errors}}, 422)
-
-    if new_spec is not None:
-        f.spec = new_spec
-        f.version = int(f.version or 1) + 1
-        db.add(FlowVersion(flow_id=f.id, version=f.version, spec=new_spec,
-                           updated_by=actor.username))
+    want_spec = spec_mod.normalize(f.spec or {})
+    if body.get('enabled'):
+        # 启用就是「定时任务可以挂它跑」，所以启用前必须能编译
+        errors = spec_mod.validate(want_spec)
+        if errors:
+            raise _problems_body(want_spec, errors, 'SPEC_INVALID',
+                                 '这份工作流还没填完，先写完再启用')
+        compiled = engine.compile_flow(f, want_spec)
+        if not compiled.get('ok'):
+            raise _problems_body(want_spec, compiled.get('errors') or [], 'SPEC_INVALID',
+                                 '这份工作流编译不过，先改好再启用')
     if 'enabled' in body:
         f.enabled = 1 if body.get('enabled') else 0
     f.updated_by = actor.username
@@ -346,7 +415,8 @@ def duplicate_flow(flow_id: int, db: Session = Depends(get_db),
     while db.execute(select(Flow).where(Flow.name == cand,
                                         Flow.deleted_flag == 0)).scalars().first() is not None:
         cand, i = ('%s %d' % (base, i))[:120], i + 1
-    nf = Flow(name=cand, spec=dict(f.spec or {}), enabled=0, version=1, updated_by=actor.username)
+    nf = Flow(name=cand, spec=dict(f.spec or {}), doc=str(f.doc or ''),
+              enabled=0, version=1, updated_by=actor.username)
     db.add(nf)
     db.commit()
     return _jr(_flow_out(db, nf))

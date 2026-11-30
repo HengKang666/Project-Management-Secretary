@@ -119,11 +119,22 @@ export interface FlowItem {
   note: string
 }
 
+/** 文档翻不出五段时的一条问题：哪一段、什么名字、这一段能用的名字。 */
+export interface DocProblem {
+  section: string
+  section_label: string
+  slot: string
+  message: string
+  hint: string
+}
+
 export interface FlowDetail extends FlowItem {
   spec: WfSpec
   errors: FlowError[]
-  versions: { version: number; updated_by?: string | null; at?: string | null }[]
+  doc: string
   templates: Enums
+  /** 文档里写到、库里对不上的名字；只在存文档的返回里出现 */
+  warnings?: DocProblem[]
 }
 
 export interface FlowRun {
@@ -203,6 +214,11 @@ export const flowApi = {
     ),
   dryRun: (id: number) => agentHttp.post<any, RunResult>(`${B}/${id}/dry-run`),
   run: (id: number) => agentHttp.post<any, RunResult>(`${B}/${id}/run`),
+
+  /** 存文档：翻成五段，保存即生效 */
+  saveDoc: (id: number, doc: string) => agentHttp.post<any, FlowDetail>(`${B}/${id}/doc`, { doc }),
+  /** 存五段：文档按配置重写，保存即生效 */
+  saveSpec: (id: number, spec: WfSpec) => agentHttp.post<any, FlowDetail>(`${B}/${id}/spec`, { spec }),
 
   triggers: () => agentHttp.get<any, { items: TriggerItem[]; status: Record<string, unknown> }>(`${B}/triggers`),
   createTrigger: (body: Record<string, unknown>) => agentHttp.post<any, TriggerItem>(`${B}/triggers`, body),

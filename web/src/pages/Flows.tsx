@@ -34,7 +34,6 @@ function FlowsTab() {
   const [loading, setLoading] = useState(false)
   const [keyword, setKeyword] = useState('')
   const [editing, setEditing] = useState<number | null>(null)
-  const [busy, setBusy] = useState(0)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -51,15 +50,6 @@ function FlowsTab() {
       await load()
       setEditing(d.id)
     } catch (e) { message.error((e as Error).message) }
-  }
-
-  const runNow = async (r: FlowItem) => {
-    setBusy(r.id)
-    try {
-      const out = await flowApi.run(r.id)
-      message.success(`跑完：取到 ${out.selected_n} 行，命中 ${out.hit_n}，回填 ${out.written_n} 行`)
-      await load()
-    } catch (e) { message.error((e as Error).message) } finally { setBusy(0) }
   }
 
   const columns: ColumnsType<FlowItem> = [
@@ -88,10 +78,10 @@ function FlowsTab() {
         : <Text type="secondary">还没选目标表</Text>),
     },
     {
-      title: '状态', width: 150,
-      render: (_, r) => (r.complete
-        ? <Tag color={r.enabled ? 'green' : 'default'}>{r.enabled ? '在跑' : '停用'}</Tag>
-        : <Tag color="orange">还没填完</Tag>),
+      title: '状态', width: 110,
+      render: (_, r) => (r.enabled
+        ? <Tag color="green">已启用</Tag>
+        : <Tag>未启用</Tag>),
     },
     {
       title: '最近一轮', width: 250,
@@ -110,21 +100,10 @@ function FlowsTab() {
       ) : <Text type="secondary">还没跑过</Text>),
     },
     {
-      title: '操作', width: 250,
+      title: '操作', width: 200,
       render: (_, r) => (
         <Space size="middle">
           <a onClick={() => setEditing(r.id)}>编辑</a>
-          <a onClick={async () => {
-            setBusy(r.id)
-            try {
-              const out = await flowApi.dryRun(r.id)
-              message.success(`试跑：取到 ${out.selected_n} 行，命中 ${out.hit_n}（没写库）`)
-              await load()
-            } catch (e) { message.error((e as Error).message) } finally { setBusy(0) }
-          }}>试跑</a>
-          <Popconfirm title="真跑一轮？会写目标表" onConfirm={() => void runNow(r)} disabled={!r.complete}>
-            <a style={{ opacity: r.complete ? 1 : 0.4 }}>立即跑</a>
-          </Popconfirm>
           <a onClick={async () => {
             try { await flowApi.duplicate(r.id); await load(); message.success('已复制') } catch (e) { message.error((e as Error).message) }
           }}>复制</a>
@@ -149,8 +128,7 @@ function FlowsTab() {
     }>
       <Table rowKey="id" size="small" loading={loading} dataSource={shown} columns={columns}
         pagination={{ pageSize: 20, hideOnSinglePage: true }}
-        locale={{ emptyText: <Empty description="还没有工作流。新建一份，填完五段就能跑。" /> }} />
-      {busy ? <Text type="secondary">正在跑…</Text> : null}
+        locale={{ emptyText: <Empty description="还没有工作流。新建一份，写下要取什么、怎么算、填回哪里。" /> }} />
 
       {editing !== null && (
         <FlowEditor flowId={editing} onClose={() => { setEditing(null); void load() }}
