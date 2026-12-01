@@ -69,13 +69,15 @@ def _col_label(db: str, table: str, col: str) -> str:
 
 def _labels(spec: dict) -> dict[str, str]:
     """`别名.列` 与裸列名 → 中文称呼。两个列注释一样时退回列名，免得说不清。"""
-    src = spec.get('source') or {}
-    db = str(src.get('db') or meta.BIZ)
     rows: list[tuple[str, str, str]] = []
-    for t in src.get('tables') or []:
-        alias = str(t.get('alias') or '')
-        for c in t.get('columns') or []:
-            rows.append(('%s.%s' % (alias, c), str(c), _col_label(db, str(t.get('table') or ''), str(c))))
+    for st in spec_mod.steps_of(spec):
+        src = (st.get('source') or {})
+        db = str(src.get('db') or meta.BIZ)
+        for t in src.get('tables') or []:
+            alias = str(t.get('alias') or '')
+            for c in t.get('columns') or []:
+                rows.append(('%s.%s' % (alias, c), str(c),
+                             _col_label(db, str(t.get('table') or ''), str(c))))
     counts: dict[str, int] = {}
     for _ref, _plain, text in rows:
         counts[text] = counts.get(text, 0) + 1
@@ -266,41 +268,35 @@ def _filter_prose(flt: dict, names: dict[str, str]) -> str:
     return joiner.join(parts)
 
 
-def render_doc(spec: dict) -> str:
-    """把五段配置写成一份中文描述：列用列注释称呼，算式翻成话。"""
-    spec = spec_mod.normalize(spec or {})
-    src = spec.get('source') or {}
-    calc = spec.get('calc') or {}
-    judge = spec.get('judge') or {}
-    write = spec.get('write') or {}
-    sdb = str(src.get('db') or meta.BIZ)
-    names = _labels(spec)
+def _source_lines(src: dict, sdb: str, names: dict[str, str], blank_hint: bool = False) -> list[str]:
+    out: list[str] = []
     db_label = meta.DB_LABEL.get(sdb, sdb)
-    out = ['## 取数', '']
-
     tables = src.get('tables') or []
-    if tables:
-        for t in tables:
-            table = str(t.get('table') or '？')
-            info = meta.get_table(sdb, table) or {}
-            title = (info.get('comment') or '').strip() or table
-            cols = '、'.join(names.get('%s.%s' % (t.get('alias'), c), str(c))
-                            for c in (t.get('columns') or []))
-            out.append('从%s的「%s」（%s）里取这些：%s。'
-                       % (db_label, title, table, cols or '（还没选列）'))
-        for j in src.get('joins') or []:
-            kind = {'left': '左连', 'inner': '内连'}.get(str(j.get('type') or 'inner'), '内连')
-            left = names.get(str(j.get('left') or ''), str(j.get('left') or '？'))
-            right = names.get(str(j.get('right') or ''), str(j.get('right') or '？'))
-            out.append('和其它表关联（%s）：%s 等于 %s。' % (kind, left, right))
-        flt = _filter_prose(src.get('filter') or {}, names)
-        if flt:
-            out.append('不算这样的行：%s。' % flt)
-        out.append('最多取 %d 行。' % int(src.get('limit') or 200000))
-    else:
+    if not tables and blank_hint:
         out.append('（还没选来源表）')
+    for t in tables:
+        table = str(t.get('table') or '？')
+        info = meta.get_table(sdb, table) or {}
+        title = (info.get('comment') or '').strip() or table
+        cols = '、'.join(names.get('%s.%s' % (t.get('alias'), c), str(c))
+                        for c in (t.get('columns') or []))
+        out.append('从%s的「%s」（%s）里取这些：%s。'
+                   % (db_label, title, table, cols or '（还没选列）'))
+    for j in src.get('joins') or []:
+        kind = {'left': '左连', 'inner': '内连'}.get(str(j.get('type') or 'inner'), '内连')
+        left = names.get(str(j.get('left') or ''), str(j.get('left') or '？'))
+        right = names.get(str(j.get('right') or ''), str(j.get('right') or '？'))
+        out.append('和其它表关联（%s）：%s 等于 %s。' % (kind, left, right))
+    flt = _filter_prose(src.get('filter') or {}, names)
+    if flt:
+        out.append('不算这样的行：%s。' % flt)
+    if tables:
+        out.append('最多取 %d 行。' % int(src.get('limit') or 200000))
+    return out
 
-    out += ['', '## 计算', '']
+
+def _calc_lines(calc: dict, names: dict[str, str]) -> list[str]:
+    out: list[str] = []
     grain = calc.get('grain') or []
     fields = calc.get('fields') or []
     if grain:
@@ -316,8 +312,42 @@ def render_doc(spec: dict) -> str:
                 'min': '这一项最小的那一行'}.get(policy, policy)
         order = names.get(str(calc.get('order_ref') or ''), str(calc.get('order_ref') or '？（没指定列）'))
         out.append('同一个对象有多行时，取%s（按 %s 判断）。' % (name, order))
+    keep = _filter_prose(calc.get('having') or {}, names)
+    if keep:
+        out.append('算完之后只留下满足这些的行：%s。' % keep)
     if not (grain or fields):
         out.append('（还没定分组与计算列）')
+    return out
+
+
+def render_doc(spec: dict) -> str:
+    """把五段配置写成一份中文描述：列用列注释称呼，算式翻成话。"""
+    spec = spec_mod.normalize(spec or {})
+    judge = spec.get('judge') or {}
+    write = spec.get('write') or {}
+    names = _labels(spec)
+    out: list[str] = []
+
+    if spec_mod.is_multi(spec):
+        for i, st in enumerate(spec_mod.steps_of(spec), 1):
+            src = st.get('source') or {}
+            sdb = str(src.get('db') or meta.BIZ)
+            out += ['## 第 %d 步 %s' % (i, str(st.get('name') or '（没起名字）')), '',
+                    '### 取数', '']
+            ups = [str(x) for x in (src.get('from') or []) if str(x).strip()]
+            if ups:
+                out.append('接着「%s」的结果往下算。' % '」「'.join(ups))
+            out += _source_lines(src, sdb, names)
+            out += ['', '### 计算', '']
+            out += _calc_lines(st.get('calc') or {}, names)
+            out.append('')
+    else:
+        src = spec.get('source') or {}
+        sdb = str(src.get('db') or meta.BIZ)
+        out += ['## 取数', '']
+        out += _source_lines(src, sdb, names, blank_hint=True)
+        out += ['', '## 计算', '']
+        out += _calc_lines(spec.get('calc') or {}, names)
 
     out += ['', '## 判断', '']
     rules = judge.get('rules') or []
@@ -445,6 +475,7 @@ def _spec_prompt(doc: str, picked: list[tuple[str, str]]) -> str:
 
 
 SHAPES = {
+    'steps': '{"name":"项目基准","source":{"tables":[...]},"calc":{"grain":[...],"fields":[...]}}',
     'source.tables': '{"table":"t_xxx","alias":"t1","columns":["列1","列2"]}',
     'source.joins': '{"left":"t1.列","right":"t2.列","type":"left"}',
     'source.filter': '{"ref":"t1.列","op":"eq","value":"值"}',
@@ -480,8 +511,17 @@ def _spec_rules() -> str:
         '9. note：把文档里口径上的例外、坑原样抄进来。\n'
         '10. 文档里没提到的槽位不要自己发明；文档写不清的地方按最直白的意思填。\n'
         '11. 再加一个键 "_unmapped"：文档里写到的表名、列名，在上面清单里找不到对应的，'
-        '把文档里的原话一项项列成数组；全都对得上就给空数组。\n\n'
+        '把文档里的原话一项项列成数组；全都对得上就给空数组。\n'
+        '12. 文档里分了「第 1 步 / 第 2 步」时，把 steps 写成数组，每项 '
+        '{"name":"步骤名","source":{...},"calc":{...}}，source 与 calc 的写法同上；'
+        '没分步骤时 steps 给空数组，用顶层 source / calc。\n'
+        '13. 下游步骤接着上游算：source 里写 "from":["上一步的步骤名"]；写了 from 就不用再写 tables。'
+        '关联上游的列写 步骤名.结果名。\n'
+        '14. 一步合并几支：source 写 "from":["甲","乙","丙"]，几支的列名与列数必须一样；'
+        '合并之后引用列写 列名 就行。\n'
+        '15. 判断与回填只写一份，引用的名字来自最后一步的结果。\n\n'
         '每一项照这个结构写（键名一个都不能改）：\n'
+        '- steps 一项：' + SHAPES['steps'] + '\n'
         '- source.tables 一项：' + SHAPES['source.tables'] + '\n'
         '- source.joins 一项：' + SHAPES['source.joins'] + '\n'
         '- source.filter.items 一项：' + SHAPES['source.filter'] + '\n'
@@ -532,12 +572,12 @@ def _conds(v) -> list[dict]:
     return out
 
 
-def _tidy(data: dict) -> dict:
-    """模型给的答案先摆正：该是对象的不是对象就丢掉，布尔写成字符串就认回来。"""
-    for sec in ('source', 'calc', 'judge', 'write'):
-        if not isinstance(data.get(sec), dict):
-            data[sec] = {}
-    src, calc, judge, write = data['source'], data['calc'], data['judge'], data['write']
+def _tidy_src_calc(holder: dict) -> None:
+    if not isinstance(holder.get('source'), dict):
+        holder['source'] = {}
+    if not isinstance(holder.get('calc'), dict):
+        holder['calc'] = {}
+    src, calc = holder['source'], holder['calc']
 
     src['tables'] = [t for t in _as_list(src.get('tables')) if isinstance(t, dict)]
     for t in src['tables']:
@@ -547,10 +587,28 @@ def _tidy(data: dict) -> dict:
     if not isinstance(src.get('filter'), dict):
         src['filter'] = {'op': 'AND', 'items': []}
     src['filter']['items'] = _conds(src['filter'].get('items'))
+    src['from'] = [str(x) for x in _as_list(src.get('from')) if str(x).strip()]
 
     calc['grain'] = [g for g in _as_list(calc.get('grain')) if isinstance(g, dict)]
     calc['fields'] = [f for f in _as_list(calc.get('fields')) if isinstance(f, dict)]
+    if not isinstance(calc.get('having'), dict):
+        calc['having'] = {'op': 'AND', 'items': []}
+    calc['having']['items'] = _conds(calc['having'].get('items'))
 
+
+def _tidy(data: dict) -> dict:
+    """模型给的答案先摆正：该是对象的不是对象就丢掉，布尔写成字符串就认回来。"""
+    steps = []
+    for s in _as_list(data.get('steps')):
+        if isinstance(s, dict):
+            s['name'] = str(s.get('name') or '')
+            steps.append(s)
+    data['steps'] = steps
+    for holder in [data] + steps:
+        _tidy_src_calc(holder)
+
+    judge = data['judge']
+    write = data['write']
     rules = []
     for r in _as_list(judge.get('rules')):
         if not isinstance(r, dict):
@@ -689,6 +747,8 @@ def doc_to_spec(doc: str, *, complete: Callable[..., str] | None = None,
 
 def is_blank(spec: dict) -> bool:
     """还没配过的工作流：用它判断要不要给一份空骨架。"""
+    if spec_mod.is_multi(spec):
+        return False
     src = (spec or {}).get('source') or {}
     return not any(t.get('table') for t in src.get('tables') or [])
 

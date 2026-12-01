@@ -301,7 +301,11 @@ def run_flow(db: Session, flow: Flow, trigger: str = 'manual', dry: bool = False
     t0 = time.time()
     try:
         raw = fetch(compiled['select']['db'], compiled['select']['sql'], compiled['select']['params'])
-        items = compute(spec, raw)
+        if spec_mod.is_multi(spec):
+            # 多步：分组与算式已经在库里算完，这里只做判断与回填。
+            items = [dict(r, **judge(r, spec)) for r in raw]
+        else:
+            items = compute(spec, raw)
         hits = [x for x in items if x.get('hit')]
         written = {'updated': 0, 'inserted': 0}
         if not dry:

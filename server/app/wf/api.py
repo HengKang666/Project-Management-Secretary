@@ -46,9 +46,16 @@ def _flow_or_404(db: Session, flow_id: int) -> Flow:
 def _spec_summary(spec: dict) -> dict:
     spec = spec_mod.normalize(spec or {})
     w = spec.get('write') or {}
-    src = spec.get('source') or {}
-    tables = [str(t.get('table') or '') for t in src.get('tables') or []]
+    tables: list[str] = []
+    for step in spec_mod.steps_of(spec):
+        for t in (step.get('source') or {}).get('tables') or []:
+            name = str(t.get('table') or '')
+            if name and name not in tables:
+                tables.append(name)
     return {
+        'steps_n': len([s for s in spec.get('steps') or [] if isinstance(s, dict)]),
+        'step_names': [str(s.get('name') or '') for s in spec.get('steps') or []
+                       if isinstance(s, dict)],
         'source_tables': tables,
         'target': ('%s.%s' % (meta.DB_LABEL.get(str(w.get('db') or meta.BIZ), ''), w.get('table') or '')).strip('.'),
         'target_table': str(w.get('table') or ''),

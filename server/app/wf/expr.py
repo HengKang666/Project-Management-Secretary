@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import ast
 import datetime as _dt
+import decimal
 import math
 import operator
 from typing import Any
@@ -15,7 +16,10 @@ AGG_FUNCS = {'sum', 'avg', 'min', 'max', 'count', 'countd'}
 FUNCS = {
     'today', 'now', 'round', 'abs', 'int', 'num', 'len',
     'datediff', 'coalesce', 'ifnull', 'upper', 'lower', 'concat', 'substr', 'isnull',
+    # 多步要用的几个：造月份键、按月份加减、取年份、同层排名。
+    'monthkey', 'addmonths', 'year', 'rank',
 } | AGG_FUNCS
+# 三元、比较这些写不成普通函数调用，SQL 里各有对应写法，见 _CMP_SQL 与 to_sql。
 
 
 class ExprError(ValueError):
@@ -27,6 +31,10 @@ def _num(v):
         return 1 if v else 0
     if isinstance(v, (int, float)):
         return v
+    # 业务库里的金额、比率列几乎都是 DECIMAL，pymysql 取回来是 Decimal。
+    # 原来只认 int/float/str，Decimal 一律当空 —— 实测把「已花」算成 null（2026-12-01）。
+    if isinstance(v, decimal.Decimal):
+        return float(v)
     if isinstance(v, str) and v.strip() != '':
         try:
             return float(v)
@@ -122,6 +130,25 @@ _CMP = {
     ast.GtE: lambda a, b: _cmp(a, b, operator.ge),
     ast.In: lambda a, b: a in (b or []),
     ast.NotIn: lambda a, b: a not in (b or []),
+}
+
+# 出 SQL 时用的运算符表：值与上面那套一一对应。
+_BIN_SQL = {
+    ast.Add: '+',
+    ast.Sub: '-',
+    ast.Mult: '*',
+    ast.Div: '/',
+    ast.Mod: 'MOD',
+}
+_CMP_SQL = {
+    ast.Eq: '=',
+    ast.NotEq: '<>',
+    ast.Lt: '<',
+    ast.LtE: '<=',
+    ast.Gt: '>',
+    ast.GtE: '>=',
+    ast.In: 'IN',
+    ast.NotIn: 'NOT IN',
 }
 
 
@@ -302,7 +329,172 @@ class Expr:
             return len(args)
         if name == 'countd':
             return len({str(a) for a in args})
+        if name == 'monthkey':
+            d = _date(args[0] if args else None)
+            return None if d is None else '%04d%02d' % (d.year, d.month)
+        if name == 'addmonths':
+            d = _date(args[0] if args else None)
+            n = int(_num(args[1]) or 0) if len(args) > 1 else 0
+            if d is None:
+                return None
+            m = d.month - 1 + n
+            y = d.year + m // 12
+            m = m % 12 + 1
+            day = min(d.day, [31, 29 if y % 4 == 0 and (y % 100 != 0 or y % 400 == 0) else 28,
+                              31, 30, 31, 30, 31, 31, 30, 31, 30, 31][m - 1])
+            return _dt.date(y, m, day)
+        if name == 'year':
+            d = _date(args[0] if args else None)
+            return None if d is None else d.year
+        if name == 'rank':
+            # 同层名次要跑完全部行才知道，只有出 SQL 时才算得出来。
+            return None
         raise ExprError('没有这个函数：%s' % name)
+
+
+    # ── 同一棵式子出 SQL（多步要交给数据库算）──────────────────────────
+    def to_sql(self, lookup) -> str:
+        """翻成 MySQL 文本。lookup(名字) 给出这个名字对应的 SQL，认不出返回 None。"""
+        return self._sq(self.tree, lookup)
+
+    def _ref(self, key: str, lk) -> str:
+        got = lk(key)
+        if got is None:
+            raise ExprError('式子里的 %s 找不到对应的列或结果名' % key)
+        return got
+
+    def _sq(self, node, lk) -> str:
+        if isinstance(node, ast.Constant):
+            return _sql_lit(node.value)
+        if isinstance(node, ast.Name):
+            return self._ref(node.id, lk)
+        if isinstance(node, ast.Attribute):
+            if isinstance(node.value, ast.Name):
+                return self._ref('%s.%s' % (node.value.id, node.attr), lk)
+            raise ExprError('属性写法不支持')
+        if isinstance(node, ast.UnaryOp):
+            if isinstance(node.op, ast.USub):
+                return '(-%s)' % self._sq(node.operand, lk)
+            if isinstance(node.op, ast.Not):
+                return '(NOT %s)' % self._sq(node.operand, lk)
+            raise ExprError('不支持的运算符')
+        if isinstance(node, ast.BinOp):
+            op = _BIN_SQL.get(type(node.op))
+            if op is None:
+                raise ExprError('不支持的四则运算')
+            if isinstance(node.op, ast.Mod):
+                return 'MOD(%s, %s)' % (self._sq(node.left, lk), self._sq(node.right, lk))
+            return '(%s %s %s)' % (self._sq(node.left, lk), op, self._sq(node.right, lk))
+        if isinstance(node, ast.BoolOp):
+            joiner = ' AND ' if isinstance(node.op, ast.And) else ' OR '
+            return '(' + joiner.join(self._sq(v, lk) for v in node.values) + ')'
+        if isinstance(node, ast.Compare):
+            out = []
+            left = node.left
+            for op, comp in zip(node.ops, node.comparators):
+                word = _CMP_SQL.get(type(op))
+                if word is None:
+                    raise ExprError('不支持的比较')
+                if word in ('IN', 'NOT IN'):
+                    out.append('(%s %s %s)' % (self._sq(left, lk), word, self._sq(comp, lk)))
+                else:
+                    out.append('(%s %s %s)' % (self._sq(left, lk), word, self._sq(comp, lk)))
+                left = comp
+            return out[0] if len(out) == 1 else '(' + ' AND '.join(out) + ')'
+        if isinstance(node, ast.IfExp):
+            return '(CASE WHEN %s THEN %s ELSE %s END)' % (
+                self._sq(node.test, lk), self._sq(node.body, lk), self._sq(node.orelse, lk))
+        if isinstance(node, ast.List):
+            return '(' + ', '.join(self._sq(x, lk) for x in node.elts) + ')'
+        if isinstance(node, ast.Call):
+            return self._call_sql(node, lk)
+        raise ExprError('这种写法翻不成 SQL：%s' % type(node).__name__)
+
+    def _call_sql(self, node, lk) -> str:
+        if not isinstance(node.func, ast.Name):
+            raise ExprError('函数名必须是名字')
+        name = node.func.id
+        if name not in FUNCS:
+            raise ExprError('没有这个函数：%s' % name)
+        args = [self._sq(a, lk) for a in node.args]
+
+        if name in AGG_FUNCS:
+            if name in ('min', 'max') and len(args) > 1:
+                return '%s(%s)' % ('LEAST' if name == 'min' else 'GREATEST', ', '.join(args))
+            if len(args) != 1:
+                raise ExprError('%s 在 SQL 里只支持一个参数' % name)
+            if name == 'countd':
+                return 'COUNT(DISTINCT %s)' % args[0]
+            return '%s(%s)' % (name.upper(), args[0])
+        if name == 'today':
+            return 'CURDATE()'
+        if name == 'now':
+            return 'NOW()'
+        if name == 'round':
+            return 'ROUND(%s)' % ', '.join(args)
+        if name == 'abs':
+            return 'ABS(%s)' % args[0]
+        if name == 'int':
+            # Python 的 int() 是朝零截断；SQL 的 CAST AS SIGNED 是四舍五入，差一个数。
+            return 'TRUNCATE(%s, 0)' % args[0]
+        if name == 'num':
+            return 'CAST(%s AS DECIMAL(30,10))' % args[0]
+        if name == 'len':
+            return 'CHAR_LENGTH(%s)' % args[0]
+        if name == 'datediff':
+            return 'DATEDIFF(%s, %s)' % (args[0], args[1])
+        if name == 'coalesce':
+            return 'COALESCE(%s)' % ', '.join(args)
+        if name == 'ifnull':
+            return 'IFNULL(%s, %s)' % (args[0], args[1])
+        if name == 'upper':
+            return 'UPPER(%s)' % args[0]
+        if name == 'lower':
+            return 'LOWER(%s)' % args[0]
+        if name == 'concat':
+            return "CONCAT_WS('', %s)" % ', '.join(args)
+        if name == 'substr':
+            start = node.args[1] if len(node.args) > 1 else None
+            if isinstance(start, ast.Constant) and isinstance(start.value, int):
+                head = str(start.value + 1)
+            else:
+                head = '(%s + 1)' % (args[1] if len(args) > 1 else '1')
+            rest = [args[0], head] + args[2:]
+            return 'SUBSTRING(%s)' % ', '.join(rest)
+        if name == 'isnull':
+            # 空字符串也要算空：数值列直接写 = '' 在 MySQL 里会把 0 也判成空。
+            return '(%s IS NULL OR CAST(%s AS CHAR) = %s)' % (args[0], args[0], _sql_lit(''))
+        if name == 'monthkey':
+            # 不用 DATE_FORMAT：语句里出现 % 会和驱动拼参数时的格式化打架。
+            return "CONCAT(YEAR(%s), LPAD(MONTH(%s), 2, '0'))" % (args[0], args[0])
+        if name == 'year':
+            return 'YEAR(%s)' % args[0]
+        if name == 'addmonths':
+            n = node.args[1] if len(node.args) > 1 else ast.Constant(0)
+            step = 0
+            if isinstance(n, ast.Constant) and isinstance(n.value, int):
+                step = n.value
+            elif (isinstance(n, ast.UnaryOp) and isinstance(n.op, ast.USub)
+                  and isinstance(n.operand, ast.Constant) and isinstance(n.operand.value, int)):
+                step = -n.operand.value
+            return 'DATE_ADD(%s, INTERVAL %d MONTH)' % (args[0], step)
+        if name == 'rank':
+            if len(args) != 2:
+                raise ExprError('rank 要两个参数：按什么分层、按什么排')
+            return 'RANK() OVER (PARTITION BY %s ORDER BY %s DESC)' % (args[0], args[1])
+        raise ExprError('没有这个函数：%s' % name)
+
+
+def _sql_lit(v) -> str:
+    if v is None:
+        return 'NULL'
+    if v is True:
+        return '1'
+    if v is False:
+        return '0'
+    if isinstance(v, (int, float)):
+        return repr(v)
+    return "'" + str(v).replace("'", "''") + "'"
 
 
 def safe_float(v):
