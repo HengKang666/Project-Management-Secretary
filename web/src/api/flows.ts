@@ -37,22 +37,40 @@ export interface Join {
   left: string
   right: string
   type: 'inner' | 'left'
+  collate?: string
+}
+
+export interface WfSource {
+  db: string
+  tables: SourceTable[]
+  joins: Join[]
+  filter: Filter
+  limit: number
+  /** 接着前面哪几步算；填了就只从步骤取数，tables 只当关联用 */
+  from?: string[]
+  /** 合并几支时要统一排序规则的列名 */
+  collate?: string[]
+}
+
+export interface WfCalc {
+  grain: { name: string; ref?: string; value?: unknown }[]
+  fields: { name: string; expr: string }[]
+  row_policy: string
+  order_ref: string
+  /** 分组算完之后再筛，可以引用这一step算出来的名字 */
+  having?: Filter
+}
+
+export interface WfStep {
+  name: string
+  source: WfSource
+  calc: WfCalc
 }
 
 export interface WfSpec {
-  source: {
-    db: string
-    tables: SourceTable[]
-    joins: Join[]
-    filter: Filter
-    limit: number
-  }
-  calc: {
-    grain: { name: string; ref: string }[]
-    fields: { name: string; expr: string }[]
-    row_policy: string
-    order_ref: string
-  }
+  source: WfSource
+  calc: WfCalc
+  steps?: WfStep[]
   judge: {
     rules: { when: Cond[]; op?: 'AND' | 'OR'; then: { hit: boolean; tier: string } }[]
     default: { hit: boolean; tier: string }
@@ -231,9 +249,23 @@ export const flowApi = {
   runDetail: (id: number) => agentHttp.get<any, FlowRun>(`${B}/runs/${id}`),
 }
 
+export const blankSource = (): WfSource => ({
+  db: 'biz', tables: [], joins: [], filter: { op: 'AND', items: [] }, limit: 200000,
+})
+
+export const blankCalc = (): WfCalc => ({
+  grain: [], fields: [], row_policy: 'first', order_ref: '',
+  having: { op: 'AND', items: [] },
+})
+
+export const blankStep = (name = ''): WfStep => ({
+  name, source: blankSource(), calc: blankCalc(),
+})
+
 export const blankSpec = (): WfSpec => ({
-  source: { db: 'biz', tables: [], joins: [], filter: { op: 'AND', items: [] }, limit: 200000 },
-  calc: { grain: [], fields: [], row_policy: 'first', order_ref: '' },
+  source: blankSource(),
+  calc: blankCalc(),
+  steps: [],
   judge: { rules: [], default: { hit: false, tier: '' } },
   write: { db: 'biz', table: '', mode: 'update', key: [], map: [], miss: 'keep' },
   note: '',
