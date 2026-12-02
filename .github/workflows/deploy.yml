@@ -1,0 +1,106 @@
+name: 部署两套线上服务
+
+# 推 deploy/** 分支就发线上：随州 8200 + 宜昌 8210。
+# 手动触发也可以（workflow_dispatch）。
+#
+# 需要的仓库 Secrets（Settings → Secrets and variables → Actions）：
+#   DEPLOY_HOST      服务器地址，例如 47.121.183.81
+#   DEPLOY_USER      SSH 用户，默认 root（可不填）
+#   DEPLOY_PASSWORD  SSH 口令（与 DEPLOY_SSH_KEY 二选一）
+#   DEPLOY_SSH_KEY   SSH 私钥全文（与 DEPLOY_PASSWORD 二选一）
+#
+# 两个都没配时，本 workflow 打印一行说明并以成功结束 —— 不会给分支挂红叉。
+
+on:
+  push:
+    branches:
+      - 'deploy/**'
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-two-instances
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: 检查部署凭据
+        id: guard
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_PASSWORD: ${{ secrets.DEPLOY_PASSWORD }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+        run: |
+          if [ -z "$DEPLOY_HOST" ] || { [ -z "$DEPLOY_PASSWORD" ] && [ -z "$DEPLOY_SSH_KEY" ]; }; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "未配置 DEPLOY_HOST / DEPLOY_PASSWORD（或 DEPLOY_SSH_KEY），跳过部署。"
+            echo "配置方法见 .github/workflows/deploy.yml 顶部注释。"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.guard.outputs.skip != 'true'
+
+      - uses: actions/setup-python@v5
+        if: steps.guard.outputs.skip != 'true'
+        with:
+          python-version: '3.12'
+
+      - uses: actions/setup-node@v4
+        if: steps.guard.outputs.skip != 'true'
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: web/package-lock.json
+
+      - name: 边界自检
+        if: steps.guard.outputs.skip != 'true'
+        working-directory: server
+        env:
+          PYTHONUTF8: '1'
+        # 只跑不需要第三方依赖的那条：纯 stdlib，扫 AST，越界即失败。
+        # selfcheck.py 要装 requirements，CI 里跑它只是重复本机已经跑过的那一遍。
+        run: python -X utf8 tests/test_lane_separation.py
+
+      - name: 构建前端
+        if: steps.guard.outputs.skip != 'true'
+        working-directory: web
+        run: |
+          npm ci
+          npm run build
+
+      - name: 打包
+        if: steps.guard.outputs.skip != 'true'
+        run: bash deploy/pack.sh
+
+      - name: 发布两套
+        if: steps.guard.outputs.skip != 'true'
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER || 'root' }}
+          DEPLOY_PASSWORD: ${{ secrets.DEPLOY_PASSWORD }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          PYTHONUTF8: '1'
+        run: |
+          python -m pip install --quiet paramiko
+          KEY_ARGS=""
+          if [ -n "$DEPLOY_SSH_KEY" ]; then
+            mkdir -p ~/.ssh
+            printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
+            chmod 600 ~/.ssh/deploy_key
+            KEY_ARGS="--key-file $HOME/.ssh/deploy_key"
+          fi
+          python deploy/deploy_both.py --host "$DEPLOY_HOST" --user "${DEPLOY_USER:-root}" $KEY_ARGS
+
+      - name: 验收（两套 health）
+        if: steps.guard.outputs.skip != 'true'
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          echo "随州 /："
+          curl -fsS --max-time 20 "http://$DEPLOY_HOST/health" | head -c 400; echo
+          echo "宜昌 sandbox.xibuyj.cn："
+          curl -fsS --max-time 20 -H 'Host: sandbox.xibuyj.cn' "http://$DEPLOY_HOST/health" | head -c 400; echo

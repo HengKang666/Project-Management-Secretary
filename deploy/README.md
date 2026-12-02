@@ -1,24 +1,36 @@
 # 一键部署（本机 → 云服务器）
 
-三步，全程幂等，可重复执行：
+## 推分支就发（推荐）
+
+推 `deploy/**` 分支即自动发两套：GitHub Actions 跑 `.github/workflows/deploy.yml`
+→ 校验 → 构建前端 → `pack.sh` → `deploy/deploy_both.py`。
 
 ```bash
-# 0) 只在命令行里指定一次目标服务器（不写进任何脚本）
-export DEPLOY_HOST=<服务器IP或域名>
-
-# 1) 本机打包（语法自检 + 排除无关文件）
-bash deploy/pack.sh
-
-# 2) 推到服务器并执行部署（密码或密钥登录二选一）
-python deploy/push.py --tar dist/merged.tar.gz --host $DEPLOY_HOST --user root
-#   密码来源优先级：--password > --password-file > 环境变量 DEPLOY_PASSWORD > 交互输入
-#   用密钥：加 --key-file ~/.ssh/id_rsa
-
-# 3) 验收
-curl -s http://$DEPLOY_HOST/health
+git checkout -b deploy/2026-12-02
+git push origin deploy/2026-12-02      # 触发发布
 ```
 
-只上传不部署：加 `--no-deploy`。
+仓库 **Settings → Secrets and variables → Actions** 里配这几项（一次配好）：
+
+| Secret | 必填 | 说明 |
+|---|---|---|
+| `DEPLOY_HOST` | 是 | `47.121.183.81` |
+| `DEPLOY_USER` | 否 | 默认 `root` |
+| `DEPLOY_PASSWORD` | 二选一 | SSH 口令 |
+| `DEPLOY_SSH_KEY` | 二选一 | SSH 私钥全文 |
+
+没配时 workflow 打印「跳过部署」并以成功结束，不会给分支挂红叉。
+
+## 本机发
+
+```bash
+bash deploy/pack.sh                                   # 打包（需 web/dist 已构建）
+python deploy/deploy_both.py --dry-run                # 先看两套参数
+python deploy/deploy_both.py --host 47.121.183.81     # 发两套；--only prod / sandbox 只发一套
+```
+
+口令：`--password` / `--password-file` / `环境变量 DEPLOY_PASSWORD`。
+本机习惯写在 `.local/deploy.env`（gitignored）。
 
 ## 服务器端会做什么（`deploy/deploy.sh`）
 
