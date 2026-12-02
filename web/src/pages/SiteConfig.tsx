@@ -57,6 +57,7 @@ export default function SiteConfig() {
   const [modelTest, setModelTest] = useState<TestResult>(null)
   const [saving, setSaving] = useState(false)
   const [dbSource, setDbSource] = useState('')
+  const [alertEffective, setAlertEffective] = useState('')
   const [sites, setSites] = useState<SavedSite[]>(() => loadSites())
   const [switching, setSwitching] = useState('')
 
@@ -88,8 +89,11 @@ export default function SiteConfig() {
       .config()
       .then((c: any) => {
         pgForm.setFieldsValue({ ...c.pg, admin_username: c.admin?.username })
-        dbForm.setFieldsValue(c.mysql ?? {})
+        // ★ 只填 c.mysql 会漏掉 alert_db_name（它由后端单独回），
+        //   于是「预警业务库」刷新后永远空白，看着像没保存（2026-12-02 实测）。
+        dbForm.setFieldsValue({ ...(c.mysql ?? {}), alert_db_name: c.alert_db_name ?? '' })
         setDbSource(c.mysql_source || '')
+        setAlertEffective(c.alert_db_name_effective || '')
         modelForm.setFieldsValue({
           model_channel: c.model?.channel || 'online',
           llm_base_url: c.model?.base_url ?? '',
@@ -136,6 +140,10 @@ export default function SiteConfig() {
   const save = async () => {
     const pg = await pgForm.validateFields()
     const db = await dbForm.getFieldsValue()
+    // 填了业务库这一页才校验它；只改产品库的现场不受影响
+    if (Object.values(db).some((v) => String(v ?? '').trim() !== '')) {
+      await dbForm.validateFields()
+    }
     const model = await modelForm.getFieldsValue()
     setSaving(true)
     try {
@@ -312,7 +320,11 @@ export default function SiteConfig() {
                       </Form.Item>
                     </Col>
                     <Col span={12}>
-                      <Form.Item name="db_name" label="库名">
+                      <Form.Item
+                        name="db_name"
+                        label="库名"
+                        rules={[{ required: true, message: '业务库名必填：留空时每条业务 SQL 都会报 1046' }]}
+                      >
                         <Input placeholder="业务库名" />
                       </Form.Item>
                     </Col>
@@ -327,7 +339,11 @@ export default function SiteConfig() {
                       </Form.Item>
                     </Col>
                     <Col span={12}>
-                      <Form.Item name="alert_db_name" label="预警业务库（留空＝同上）">
+                      <Form.Item
+                        name="alert_db_name"
+                        label="预警业务库（留空＝同上）"
+                        extra={alertEffective ? `当前生效：${alertEffective}` : ''}
+                      >
                         <Input placeholder="例：dlj_data" />
                       </Form.Item>
                     </Col>

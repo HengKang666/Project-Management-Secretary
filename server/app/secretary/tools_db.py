@@ -114,13 +114,25 @@ def _tables_live(limit: int = 60) -> list:
         return []
 
 
+def _no_db_msg() -> str:
+    return ('业务库名未配置：连接没有选库，任何表名都会报 1046（No database selected）。'
+            '到「现场配置」页填业务库名，或在 .env 设 DB_NAME。')
+
+
 def run_sql(sql):
     """跑一条 SQL，结果原样返回。只读由业务库账号权限保证，这里不判不拦不汇总。"""
     s = str(sql or '').strip()
+    # ★ 库名为空就别发下去了：发下去只会得到 1046，模型把它当临时故障，同一条重发到步数上限
+    #   （2026-12-02 内网实测 100 次）。这里直接告诉它怎么修。
+    if not str(config.DB.get('db') or '').strip():
+        return {'error': _no_db_msg(), 'sql': s, 'columns': [], 'rows': [], 'row_count': 0}
     try:
         r = _exec(s)
     except Exception as e:                          # noqa: BLE001 - 报错原样回给模型
-        return {'error': str(e)[:300], 'sql': s, 'columns': [], 'rows': [], 'row_count': 0}
+        msg = str(e)[:300]
+        if '1046' in msg:
+            msg += '（会话没有选库：检查现场配置页的业务库名或 .env 的 DB_NAME）'
+        return {'error': msg, 'sql': s, 'columns': [], 'rows': [], 'row_count': 0}
     r['sql'] = s
     return r
 

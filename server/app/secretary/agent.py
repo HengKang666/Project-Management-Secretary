@@ -450,6 +450,9 @@ def ask(question, model=None, max_steps=None, profile=None, want_page=False, tod
     # ⑥ 循环：只有一只 run_sql
     answer = ''
     sql_count = 0
+    sql_ok = 0
+    sql_fail_seen: dict = {}
+    last_sql_err = ''
     step = 0
     while True:
         step += 1
@@ -484,6 +487,18 @@ def ask(question, model=None, max_steps=None, profile=None, want_page=False, tod
                 out = {'error': '%s: %s' % (type(exc).__name__, str(exc)[:300])}
             if fn == 'run_sql':
                 sql_count += 1
+                if isinstance(out, dict) and out.get('error'):
+                    last_sql_err = str(out.get('error'))
+                    key = str(args.get('sql') or '')
+                    sql_fail_seen[key] = sql_fail_seen.get(key, 0) + 1
+                    # ★ 同一条 SQL 第三次还是同一个错，就不再原样放行：它不会自己好
+                    #   （2026-12-02 内网：一条 1046 重发 100 次，把步数用光）。
+                    if sql_fail_seen[key] >= 3:
+                        out = dict(out, error='%s ｜ 同一条 SQL 已连续失败 %d 次，别再原样重发：'
+                                                      '换表换字段，或直接收尾说明取不到数。'
+                                              % (last_sql_err, sql_fail_seen[key]))
+                else:
+                    sql_ok += 1
             trace.append({'seq': len(trace) + 1, 'kind': 'tool', 'tool': fn, 'args': args,
                           'ms': int((time.time() - t1) * 1000), 'round': step, 'result': out})
             body_out = json.dumps(out, ensure_ascii=False, default=str)
@@ -493,6 +508,14 @@ def ask(question, model=None, max_steps=None, profile=None, want_page=False, tod
             messages.append({'role': 'tool', 'tool_call_id': tc.get('id'), 'content': body_out})
         print('[agent] 第 %d 轮：工具 %d 次，本轮模型 %d ms，累计 %.1f s'
               % (step, len(calls), llm_ms, time.time() - t_all), flush=True)
+
+    # ⑥b 一条都没取到数时不许写正文：模型手里没有数据，写出来的数字全是编的。
+    #   2026-12-02 内网实测：100 条 1046 之后，超步数走 _final_answer，答出「线损率 1.85%」，
+    #   真实库里 202611 一行都没有。这里把结论钉死成取数失败，整理段也会因 last_kind 跳过。
+    if sql_count and not sql_ok:
+        answer = '取数失败，没有拿到任何数据，这里不给数字。最后一次错误：%s' % (last_sql_err or '未知')
+        trace.append({'seq': len(trace) + 1, 'kind': 'final', 'tool': 'no_data',
+                      'content': answer[:600]})
 
     # ⑦ 整理段：作答规则不在查数循环里（进了循环模型就不查了），循环完再要一次正文
     # 事实由循环给、这一段只改口吻：整理段不再从十几条 tool 结果里重读数字

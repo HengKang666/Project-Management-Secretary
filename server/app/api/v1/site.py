@@ -86,7 +86,10 @@ def get_config(actor: CurrentActor | None = Depends(get_current_actor_optional))
                   "db_user": sec_config.DB.get("user") or ""},
         "mysql_password_set": bool(sec_config.DB.get("password")),
         # 预警工作流单独用的业务库（同一台 MySQL，只换库名）；空 = 跟问数同一个库
-        "alert_db_name": _alert_db(),
+        # 两个字段都要给：`alert_db_name` 是**页面上的值**（可能空着），
+        # `alert_db_name_effective` 是实际生效的库名。只回后者会让「留空=同上」看起来像填过。
+        "alert_db_name": str(vals.get("alert_db_name") or ""),
+        "alert_db_name_effective": _alert_db(),
         "mysql_source": ("page" if all(vals.get(k) for k in
                                        ("db_host", "db_port", "db_name", "db_user", "db_password"))
                          else "env"),
@@ -122,10 +125,23 @@ async def put_config(request: Request,
     saved: dict = {}
     mysql = body.get("mysql") or {}
     model = body.get("model") or {}
+    # ★ 先把业务库验一遍再写：库名留空时连接照样通，但每条业务 SQL 都报 1046
+    #   （2026-12-02 内网实测：页面显示「连通正常」，问数全错）。
+    bad = _check_mysql(mysql)
+    if bad:
+        raise HTTPException(status_code=400, detail={"code": "BAD_MYSQL", "message": bad})
     payload = {}
     for k in ("db_host", "db_port", "db_name", "db_user", "db_password", "alert_db_name"):
-        if mysql.get(k):
-            payload[k] = str(mysql[k])
+        if k not in mysql:
+            continue
+        v = str(mysql.get(k) or "").strip()
+        if k == "db_password" and not v:
+            continue                     # 口令留空 = 不改，别把已存的情报抹掉
+        if k == "alert_db_name":
+            payload[k] = v               # 空串 = 真清空，回到「跟问数同一个库」
+            continue
+        if v:
+            payload[k] = v
     for k in ("model_channel", "llm_base_url", "llm_api_key", "llm_model"):
         if model.get(k):
             payload[k] = str(model[k])
@@ -133,8 +149,45 @@ async def put_config(request: Request,
         from app.secretary import runtime_cfg
 
         saved = runtime_cfg.save(payload, user=(actor.username if actor else "setup"))
+        # ★ 以前这里不看返回值：写库失败也回 ok，页面弹「已保存」，用户以为存上了。
+        if saved.get("error"):
+            raise HTTPException(status_code=500,
+                                detail={"code": "SAVE_FAILED", "message": saved["error"]})
     return {"ok": True, "status": site.status(refresh=True), "saved": saved.get("saved", 0),
             "admin": st.get("admin"), "pg_detail": st.get("pg_detail"), "runtime": payload}
+
+
+def _check_mysql(mysql: dict) -> str:
+    """页面提交的业务库能不能用。空串 = 这一栏没提交，不动它。"""
+    from app.secretary import config as sec_config, runtime_cfg
+
+    keys = ("db_host", "db_port", "db_name", "db_user", "db_password")
+    given = {k: str(mysql.get(k) or "").strip() for k in keys}
+    if not any(given.values()):
+        return ""
+    if "db_name" in mysql and not given["db_name"]:
+        return "业务库名不能为空：留空时连接不选库，每条业务 SQL 都会报 1046"
+    if not all(given[k] for k in ("db_host", "db_port", "db_name", "db_user")):
+        return "业务库五项要填齐：主机、端口、库名、账号（口令留空表示沿用已存的口令）"
+    if not given["db_password"]:
+        given["db_password"] = str(sec_config.DB.get("password") or "")
+        if not given["db_password"]:
+            return "业务库口令为空，且当前没有可沿用的口令"
+    try:
+        port = int(given["db_port"])
+    except (TypeError, ValueError):
+        return "业务库端口不是数字"
+    cand = {"host": given["db_host"], "port": port, "db": given["db_name"],
+            "user": given["db_user"], "password": given["db_password"]}
+    r = runtime_cfg.verify_db(cand)
+    if not r.get("ok"):
+        return "业务库不可用：%s" % (r.get("detail") or r.get("error"))
+    alert = str(mysql.get("alert_db_name") or "").strip()
+    if alert:
+        r2 = runtime_cfg.verify_db(dict(cand, db=alert))
+        if not r2.get("ok"):
+            return "预警业务库不可用：%s" % (r2.get("detail") or r2.get("error"))
+    return ""
 
 
 @router.post("/test", summary="连通性测试（产品库 / 业务库 / 模型通道）")
@@ -154,8 +207,12 @@ async def test_conn(request: Request,
     elif target == "mysql":
         from app.secretary import runtime_cfg
 
+        # ★ 先同步一次页面配置：不 refresh 就按本进程里上一次算出的旧连接测，
+        #   别的进程存了新库这里还报旧库（2026-12-02 实测，B 步仍是 ai_data）。
+        runtime_cfg.refresh()
         r = runtime_cfg.test_conn(body.get("mysql") or body)
-        ok, detail = bool(r.get("ok")), str(r.get("result") if r.get("ok") else r.get("error"))
+        ok = bool(r.get("ok"))
+        detail = str((r.get("detail") or r.get("result")) if ok else (r.get("error") or "未知原因"))
     elif target == "model":
         ok, detail = _test_model(body.get("model") or body)
     else:

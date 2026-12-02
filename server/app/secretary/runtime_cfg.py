@@ -177,10 +177,57 @@ def _apply_db(vals: dict) -> None:
     print('[runtime] 业务库来自页面配置：%s/%s' % (new['host'], new['db']), flush=True)
 
 
-def test_conn(target: dict | None = None) -> dict:
-    """用页面上的（或当前的）连接试一次 select 1，只回能不能连。"""
+def verify_db(t: dict) -> dict:
+    """用真实取数验证一组 MySQL 连接：库名非空 + 库里有表 + 账号读得动。
+
+    ★ 为什么不能只 `select 1`：库名留空时 pymysql 照样握手成功，`select 1` 也过，
+      但会话没有默认库，之后每条业务 SQL 都报 1046（No database selected）。
+      2026-12-02 内网实测：本地同参数复现，test_conn 回「连通正常」，run_sql 全 1046。
+    """
     import pymysql
 
+    t = dict(t or {})
+    t.setdefault('port', 3306)
+    name = str(t.get('db') or '').strip()
+    if not name:
+        return {'ok': False, 'db': '', 'host': t.get('host'),
+                'error': '库名为空：连上服务器但没有选库，之后每条业务 SQL 都会报 1046'}
+    try:
+        c = pymysql.connect(cursorclass=pymysql.cursors.DictCursor, connect_timeout=6,
+                            charset='utf8mb4', **t)
+    except Exception as exc:                          # noqa: BLE001 - 只是试连
+        return {'ok': False, 'db': name, 'host': t.get('host'),
+                'error': '%s: %s' % (type(exc).__name__, str(exc)[:200])}
+    try:
+        cur = c.cursor()
+        cur.execute('select database() as db')
+        cur_db = str((cur.fetchone() or {}).get('db') or '')
+        if cur_db != name:
+            return {'ok': False, 'db': name, 'host': t.get('host'), 'database': cur_db,
+                    'error': '连上的是 %r，不是配置的 %r' % (cur_db, name)}
+        cur.execute('select table_name as t from information_schema.tables '
+                    'where table_schema=%s order by table_name limit 1', (name,))
+        table = str((cur.fetchone() or {}).get('t') or '')
+        if not table:
+            return {'ok': False, 'db': name, 'host': t.get('host'), 'database': cur_db,
+                    'error': '库 %s 里没有任何表（库名写错或空库）' % name}
+        cur.execute('select 1 from `%s` limit 1' % table.replace('`', '``'))
+        cur.fetchone()
+        detail = '库 %s｜表 %s 可读' % (name, table)
+        return {'ok': True, 'detail': detail, 'result': {'ok': 1}, 'host': t.get('host'),
+                'db': name, 'database': cur_db, 'table': table}
+    except Exception as exc:                          # noqa: BLE001 - 缺权限/缺表都算不可用
+        return {'ok': False, 'db': name, 'host': t.get('host'),
+                'error': '%s: %s' % (type(exc).__name__, str(exc)[:200])}
+    finally:
+        try:
+            c.close()
+        except Exception:                             # noqa: BLE001
+            pass
+
+
+def test_conn(target: dict | None = None) -> dict:
+    """用页面上的（或当前的）连接做一次真实校验，不只证明端口通。"""
     from app.secretary import config
     t = dict(config.DB)
     for k in ('db_host', 'db_port', 'db_name', 'db_user', 'db_password'):
@@ -190,19 +237,7 @@ def test_conn(target: dict | None = None) -> dict:
                'db_user': 'user', 'db_password': 'password'}[k]] = (
                 int(v) if k == 'db_port' else v)
     t.setdefault('port', 3306)
-    try:
-        c = pymysql.connect(cursorclass=pymysql.cursors.DictCursor, connect_timeout=6,
-                            charset='utf8mb4', **t)
-        try:
-            cur = c.cursor()
-            cur.execute('select 1 as ok')
-            row = cur.fetchone()
-            cur.close()
-        finally:
-            c.close()
-        return {'ok': True, 'result': row, 'host': t.get('host'), 'db': t.get('db')}
-    except Exception as exc:                          # noqa: BLE001 - 只是试连
-        return {'ok': False, 'error': '%s: %s' % (type(exc).__name__, str(exc)[:200])}
+    return verify_db(t)
 
 
 # 模块导入即记下 `.env` 基线：之后 config 里的模型字段会被「当前现场」的 cfg.runtime 覆盖。
