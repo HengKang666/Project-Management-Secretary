@@ -163,15 +163,14 @@ def maybe_compact(session_id: str, model: str) -> dict:
         lines.append('[%s] %s' % (r.get('type'), body[:1500]))
     text = '\n'.join(lines)[:60000]
 
-    from app.secretary import agent as A
+    from app.agent import llm
     try:
-        resp = A._chat([
+        summary = llm.chat_text([
             {'role': 'system', 'content': '把下面的会话记录压成一段摘要。保留：用户要过什么、'
                                           '做过哪些决定、生成过哪些文件（文件名）、还差什么没做完。'
                                           '丢掉：重复的工具结果、寒暄。只输出摘要正文。'},
             {'role': 'user', 'content': text},
-        ], model, think=False, use_tools=False)
-        summary = (resp['choices'][0]['message'].get('content') or '').strip()
+        ], model)
     except Exception as exc:                       # noqa: BLE001 - 压缩失败不影响回答
         return {'compacted': False, 'error': str(exc)[:200], 'tokens': total}
     if not summary:

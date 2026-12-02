@@ -1,11 +1,12 @@
 # -*- coding: utf-8 -*-
-"""提示词与注入接口（阶段 3/5）：注入文本独立成页 + 注入预览 + 三态注册表 + 入口判据。
+"""提示词与注入接口（阶段 3/5）：注入文本独立成页 + 注入预览 + 三态注册表。
 
 V14 注入预览：能看到本轮注入文本与字数构成。
 V15 无重复真身：注册表里每类配置只有一条在用，其它标"已退役"。
 V16 配置可追溯：每项显版本、修改人、生效时间。
 H10.2 原「提示词」页 = 问数链路的说明书，页头写明只影响问数线（本接口带 `affects` 字段）。
 H14.1 每项标三态：可改 / 只读·库 / 只读·代码。
+2026-12-02：入口分线已删，本接口不再有 `/route-rule`。
 """
 from __future__ import annotations
 
@@ -14,7 +15,7 @@ import json
 from fastapi import APIRouter, Depends, Request
 
 from app.core.deps import CurrentActor, get_current_actor
-from app.secretary import inject, inject_store, report, route_rule
+from app.secretary import inject, inject_store, report
 from app.secretary import spec as SP
 
 router = APIRouter(prefix='/inject', tags=['提示词与注入'])
@@ -98,7 +99,6 @@ def nodes(actor: CurrentActor = Depends(get_current_actor)):
     """每一张配置表 / 每一段代码常量都要有一行，并指到页面入口（H14.2）。"""
     inject_store.ensure()
     SP.ensure()
-    route_rule.ensure()
     out = [
         {'group': '注入文本', 'key': 'identity', 'label': '身份', 'state': '可改',
          'storage': 'cfg.inject_text', 'page': '提示词与注入', 'api': '/api/inject/text',
@@ -118,9 +118,6 @@ def nodes(actor: CurrentActor = Depends(get_current_actor)):
         {'group': '注入预算', 'key': 'resident_chars', 'label': '常驻上限', 'state': '可改',
          'storage': 'cfg.inject_budget', 'page': '提示词与注入', 'api': '/api/inject/budget',
          'affects': '两条线'},
-        dict(route_rule.meta(), group='入口分流', label='入口判据', page='系统',
-             api='/api/inject/route-rule', affects='两条线',
-             values={k: v for k, v in route_rule.rules().items()}),
         {'group': '说明书', 'key': 'kb.spec', 'label': '说明书库', 'state': '可改',
          'storage': 'kb.spec', 'page': '知识库', 'api': '/api/specs', 'affects': '干活线'},
         {'group': '说明书', 'key': 'kb.spec_role', 'label': '说明书角色', 'state': '可改',
@@ -166,17 +163,6 @@ def nodes(actor: CurrentActor = Depends(get_current_actor)):
                             '只读·库': len([x for x in out if x['state'] == '只读·库']),
                             '只读·代码': len([x for x in out if x['state'] == '只读·代码']),
                             'total': len(out)}})
-
-
-@router.get('/route-rule', summary='入口分流判据（原代码常量，现页面可改）')
-def get_route(actor: CurrentActor = Depends(get_current_actor)):
-    return _jr(dict(route_rule.meta(), values=route_rule.rules()))
-
-
-@router.post('/route-rule', summary='保存入口分流判据')
-async def save_route(request: Request, actor: CurrentActor = Depends(get_current_actor)):
-    body = await request.json()
-    return _jr(route_rule.save(body, user=actor.username))
 
 
 @router.get('/report', summary='四件套：某轮或最近若干轮（V14/E9）')

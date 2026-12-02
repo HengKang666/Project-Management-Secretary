@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
-"""干活线（智能体）影响面：一轮真正用到的东西，按执行顺序列，每项可看原文。
+"""智能体影响面：一轮真正用到的东西，按执行顺序列，每项可看原文。
 
 旧 `impact_office.py` 描述的是已下线的 loop 骨架，这一份对应 `server/app/agent/`。
+2026-12-02：入口分线已删，链路从「指令」开始（原来第一段是「入口判成干活」）。
 """
 from __future__ import annotations
 
@@ -18,22 +19,6 @@ def _table(columns, rows, size=''):
 
 
 # ── 探针 ──────────────────────────────────────────────────────────────
-
-def _p_route_rule():
-    from app.secretary import route_rule
-    try:
-        r = route_rule.rules()
-    except Exception as exc:                       # noqa: BLE001
-        return _text('读不到判据：%s' % exc)
-    return _text(json.dumps(r, ensure_ascii=False, indent=2)[:12000], size='JSON')
-
-
-def _p_route_code():
-    import inspect
-    from app.secretary import router
-    src = inspect.getsource(router.route)
-    return _text(src[:8000], size='%d 行' % len(src.splitlines()))
-
 
 def _p_identity():
     from app.agent import runtime
@@ -134,18 +119,7 @@ def _p_artifacts(user_id):
 
 def _chain(user_id):
     return [
-        {'key': 'route', 'name': '① 入口（判成干活）', 'items': [
-            {'key': 'a_route_rule', 'name': '分流判据（cfg.route_rule）',
-             'where': 'cfg.route_rule', 'editable': False, 'takes_effect': '60 秒',
-             'note': '产物词表 + 动词 + 指代；判错整条线走错。', 'editor': '',
-             'probe': _p_route_rule},
-            {'key': 'a_route_code', 'name': '判成干活的三种情形',
-             'where': 'server/app/secretary/router.py', 'editable': False,
-             'takes_effect': '改代码',
-             'note': '要一份文件 / 本轮带了文件 / 这句话在指会话里的文件。',
-             'editor': '', 'probe': _p_route_code},
-        ]},
-        {'key': 'sys', 'name': '② 每轮指令', 'items': [
+        {'key': 'sys', 'name': '① 每轮指令', 'items': [
             {'key': 'a_identity', 'name': '身份',
              'where': '提示词页「身份」', 'editable': True, 'takes_effect': '60 秒',
              'note': '它是谁、服务谁；改这里不用改代码。', 'editor': 'inject:identity',
@@ -156,7 +130,7 @@ def _chain(user_id):
              'note': '工具优先、数字出处、先出文件再标待确认、别反复查。',
              'editor': '', 'probe': _p_rules},
         ]},
-        {'key': 'skill', 'name': '③ 技能', 'items': [
+        {'key': 'skill', 'name': '② 技能', 'items': [
             {'key': 'a_catalog', 'name': '技能目录',
              'where': 'kb.spec.menu_text + 两篇虚拟技能', 'editable': False,
              'takes_effect': '下一轮',
@@ -171,7 +145,7 @@ def _chain(user_id):
              'takes_effect': '按需', 'note': '正文不常驻，用到才读。', 'editor': '',
              'probe': _p_skill_body},
         ]},
-        {'key': 'tool', 'name': '④ 工具', 'items': [
+        {'key': 'tool', 'name': '③ 工具', 'items': [
             {'key': 'a_tools', 'name': '9 只工具',
              'where': 'server/app/agent/tools.py', 'editable': False,
              'takes_effect': '改代码', 'note': '一只一个动作，错误写怎么改。', 'editor': '',
@@ -181,7 +155,7 @@ def _chain(user_id):
              'takes_effect': '改代码', 'note': '参数、类型、必填。', 'editor': '',
              'probe': _p_tool_schema},
         ]},
-        {'key': 'mem', 'name': '⑤ 会话与记忆', 'items': [
+        {'key': 'mem', 'name': '④ 会话与记忆', 'items': [
             {'key': 'a_sessions', 'name': '会话',
              'where': 'qa.agent_session / qa.agent_item', 'editable': False,
              'takes_effect': '每轮',
@@ -196,7 +170,7 @@ def _chain(user_id):
              'note': '「关于我」只放偏好 top5；其它靠 recall 按需取。', 'editor': '',
              'probe': lambda: _p_memory(user_id)},
         ]},
-        {'key': 'run', 'name': '⑥ 运行与产物', 'items': [
+        {'key': 'run', 'name': '⑤ 运行与产物', 'items': [
             {'key': 'a_runtime', 'name': '运行参数',
              'where': '/runtime 页', 'editable': False, 'takes_effect': '5 秒',
              'note': '模型、端点、步数、结果上限、目录上限。', 'editor': '',

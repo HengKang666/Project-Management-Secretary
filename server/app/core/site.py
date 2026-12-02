@@ -195,7 +195,7 @@ def apply(cfg: dict, admin: dict | None = None) -> dict:
                 print("[site] " + save_error, flush=True)
             _STATE.update({"cfg": cfg, "ok": True, "error": ""})
             _rebind(cfg)
-            # 必须先清缓存再建表：inject_store / spec / route_rule / report 都有
+            # 必须先清缓存再建表：inject_store / spec / report 都有
             # `_READY` 闸，不清就会「以为已经建过」，新库里这三张表根本不会建。
             reset_caches()
             _prepare_db(cfg)
@@ -291,7 +291,7 @@ def _prepare_db(cfg: dict) -> None:
 
 # 这些模块的表带 schema 前缀、且不在 ORM / EXTRA_DDL / 结构 SQL 里 —— 空库要它们自己建。
 _MODULE_SQL = ("app.secretary.catalog", "app.secretary.kb_eval", "app.secretary.spec",
-               "app.secretary.inject_store", "app.secretary.route_rule",
+               "app.secretary.inject_store",
                "app.secretary.runtime_cfg", "app.secretary.schema_map",
                "app.secretary.site_info", "app.secretary.presets",
                "app.secretary.lex_words", "app.secretary.report",
@@ -432,7 +432,6 @@ _CACHES = [
     ("app.secretary.complete_rules", "clear_cache"),
     ("app.secretary.meta_admin", "clear_cache"),
     ("app.secretary.inject_store", "invalidate"),
-    ("app.secretary.route_rule", "invalidate"),
     ("app.secretary.spec", "invalidate"),
     ("app.secretary.kb_adapter", "reset_default_cache"),
     ("app.secretary.lex_words", "clear_cache"),
@@ -455,7 +454,7 @@ def reset_caches() -> None:
         except Exception:                             # noqa: BLE001 - 清缓存失败不许挡切库
             pass
     for mod in ("app.secretary.inject_store", "app.secretary.spec",
-                "app.secretary.route_rule", "app.secretary.report"):
+                "app.secretary.report"):
         try:
             setattr(importlib.import_module(mod), "_READY", False)
         except Exception:                             # noqa: BLE001

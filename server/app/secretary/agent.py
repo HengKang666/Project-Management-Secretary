@@ -18,7 +18,6 @@ from app.secretary import config
 from app.secretary import name_fix
 from app.secretary import preprocess
 from app.secretary import qa_log
-from app.secretary import router
 from app.secretary import semantic
 from app.secretary import tools_db
 from app.secretary import tools_file
@@ -352,11 +351,14 @@ def _final_answer(messages, model):
 def ask(question, model=None, max_steps=None, profile=None, want_page=False, today=None, scope=None,
         page_async=False, session_id=None, user_id=None, user_code=None, client_ip=None, channel=None,
         history_turns=None, doc_context=None, doc_files=None, persona=None, trace=None,
-        should_stop=None, force_data=False):
+        should_stop=None):
     """问数线一次问答。上游不需要预处理：错字、简称、漏时间都在这里补。
 
     profile / scope / want_page / page_async / doc_context / persona 收下但不用（接口兼容，产品基线里
     这些不再是回答的输入）。文档与页面的生成能力已下线。
+
+    入口不再分线（2026-12-02）：这里只做查数，不判「该不该交给智能体」；要出文件、要读文件的
+    走 `/api/agent/run`。两条链路互不调用。
     """
     model = model or config.MODEL
     max_steps = int(max_steps or config.MAX_STEPS)
@@ -371,26 +373,6 @@ def ask(question, model=None, max_steps=None, profile=None, want_page=False, tod
     raw_question = str(question or '')
     question = raw_question
     t_all = time.time()
-
-    # 入口：判成干活线就交出去（要文件 / 带了文件 / 在指会话里的文件）
-    try:
-        _r = router.route(raw_question, has_files=bool(doc_files))
-    except Exception as exc:                          # noqa: BLE001 - 判不了按问数走
-        print('[agent] 入口判断失败（按问数走）：%s: %s' % (type(exc).__name__, str(exc)[:120]), flush=True)
-        _r = {'lane': 'ask_db', 'product': '', 'why': '判断失败'}
-    trace.append({'seq': len(trace) + 1, 'kind': 'route', 'tool': 'router', 'result': _r})
-    if _r.get('lane') != 'ask_db' and not force_data:
-        from app.agent import runtime as _agent_rt
-        fids = []
-        for f in (doc_files or []):
-            if isinstance(f, dict) and f.get('file_id'):
-                fids.append(str(f['file_id']))
-            elif isinstance(f, str):
-                fids.append(f)
-        out = _agent_rt.run_once(user_id=user_id or 0, text=raw_question,
-                                 session_id=session_id, file_ids=fids or None)
-        out['trace'] = list(trace) + list(out.get('trace') or [])
-        return out
 
     # ① 名称与错字纠错
     t_fix = time.time()

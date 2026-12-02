@@ -25,13 +25,10 @@ import json as _json
 from fastapi.responses import HTMLResponse, Response
 from starlette.concurrency import run_in_threadpool
 
-from app.core.config import settings
 from app.core.deps import CurrentActor, get_current_actor
 from app.secretary import agent as agent_mod
 from app.services import screen_intent as screen_intent_svc
 from app.secretary import config as sec_config
-from app.secretary import doc_context
-from app.secretary import doc_files as sec_doc_files
 from app.secretary import kb_adapter, qa_log, tools_asr
 from app.secretary.gaps import list_gaps
 from app.schemas.agent import AskResponse
@@ -209,18 +206,17 @@ async def ask(request: Request, actor: CurrentActor = Depends(get_current_actor)
 
 @router.post(
     "/ask/data",
-    summary="问数（只查数作答：不分线、不读文件、不出文件、不拟办）",
+    summary="问数（同一个接口的别名，行为与 /api/ask 完全一致）",
     response_model=AskResponse,
     responses={403: {"description": "所选知识库全部不可用（不存在 / 已停用 / 无权限）"}},
 )
 async def ask_data(request: Request, actor: CurrentActor = Depends(get_current_actor)):
-    """只问数的入口：同一套预处理（纠错 / 补问法 / 问题确定）+ 查数循环。
+    """别名：保留给大屏与外部对接（它们只认 /api/ask/data）。
 
-    与 /api/ask 的唯一差别是**不进入口分线**、也不做「查库 / 读文件 / 出文件」判据：
-    固定查库=是、读文件=否、出文件=否 ⇒ 这个接口不会去读文件、不会产出 docx/xlsx，
-    也不会拟办任务。分线那份能力留在 /api/ask。
+    2026-12-02 起两个路径走同一段代码：问数接口只做查数，不再分线、不再转交智能体。
+    要读文件、出文件，走 `/api/agent/run`。
     """
-    return await _ask_entry(request, actor, force_data=True)
+    return await _ask_entry(request, actor)
 
 
 # ══════════════════════════════════════════════════════════════
@@ -239,11 +235,12 @@ def SITE_EMPTY_PAYLOAD(session_id: str) -> dict:
             "steps": [], "files": [], "evidence": {}}
 
 
-async def _ask_entry(request: Request, actor: CurrentActor, force_data: bool = False):
+async def _ask_entry(request: Request, actor: CurrentActor):
     # ★ 同一个 URL 收两种请求（2026-10-19 加，见 docs/03-设计/办公文档能力-接口设计.md）：
-    #   ① application/json           —— 现状，纯问答 / 带 file_ids 引用已上传的文件
+    #   ① application/json           —— 现状，纯问答
     #   ② multipart/form-data        —— "文件 + 问题一起发"（豆包式一步到位）
     #   判断依据只能是 Content-Type：前端拖文件时不需要先调上传接口。
+    #   2026-12-02：文件不再进这条链路（只查数），带了就回一条 doc_warnings 说明被忽略。
     _ctype = (request.headers.get("content-type") or "").lower()
     uploaded = []
     if _ctype.startswith("multipart/form-data"):
@@ -282,42 +279,13 @@ async def _ask_entry(request: Request, actor: CurrentActor, force_data: bool = F
     today = (data.get("today") or data.get("business_date") or "").strip() or None
     client_ip = request.client.host if request.client else None
 
-    # ── 带文件提问（2026-10-19）────────────────────────────────────────
-    # 两种进法都收：① JSON 里的 file_ids（前端先调 /api/files 上传）
-    #              ② multipart 直接带文件（一步式，外部系统最爱用）
-    # 短文件整篇给、长文件按问题召回章节 —— 逻辑在 doc_context，这里只做编排。
+    # ── 带文件：本接口只查数，不理文件（2026-12-02）────────────────────
+    # 读文件、出文件是智能体（/api/agent/run）的事。这里照实说一句，不静默丢。
     _want_ids = _parse_file_ids(data.get("file_ids"))
     file_warnings: list[str] = []
-    # 只问数的接口不收文件（它没有读文件那只手）：照实说一句，不要静默丢掉。
-    if force_data:
-        if uploaded or _want_ids:
-            file_warnings.append(
-                '本接口只问数：忽略随附的 %d 个文件' % (len(uploaded) + len(_want_ids)))
-        uploaded, file_ids = [], []
-    else:
-        file_ids = _want_ids
-    for up in uploaded:
-        try:
-            max_bytes = settings.max_upload_mb * 1024 * 1024
-            content = up.file.read(max_bytes + 1)
-            if len(content) > max_bytes:
-                raise sec_doc_files.DocFileError(
-                    "FILE_TOO_LARGE", f"文件超过大小上限（{settings.max_upload_mb} MB）")
-            meta = sec_doc_files.save(
-                actor.user_id, up.filename or "unnamed", content,
-                user_code=actor.username, purpose="chat")
-            file_ids.append(meta["file_id"])
-            if not (meta.get("parsed") or {}).get("ok"):
-                file_warnings.append(
-                    f"《{meta['name']}》没能解析出文字：{(meta.get('parsed') or {}).get('error', '')}")
-        except sec_doc_files.DocFileError as exc:
-            # 单个文件失败不打断整次提问：让它照常回答，把原因带回去
-            file_warnings.append(f"文件上传失败：{exc.message}")
-
-    ctx = {"context": "", "files": [], "warnings": []}
-    if file_ids:
-        ctx = doc_context.build(q, file_ids, actor.user_id)
-        file_warnings.extend(ctx.get("warnings") or [])
+    if uploaded or _want_ids:
+        file_warnings.append(
+            '本接口只问数：忽略随附的 %d 个文件' % (len(uploaded) + len(_want_ids)))
 
     # 检索范围：前端可传 kb_ids（问答页勾选的库）；不传则用库里 qa_enabled 的库。
     # 服务端校验后才生效（见 _resolve_kb_scope）—— 防止构造请求越权检索。
@@ -365,11 +333,8 @@ async def _ask_entry(request: Request, actor: CurrentActor, force_data: bool = F
                     page_async=page_async, session_id=session_id,
                     user_id=actor.user_id, user_code=user_code or actor.username,
                     client_ip=client_ip, channel=channel, history_turns=history_turns,
-                    doc_context=ctx.get("context") or None,
-                    doc_files=ctx.get("files") or None,
                     trace=state["trace"],
-                    should_stop=lambda: bool(state.get("stop")),
-                    force_data=force_data)
+                    should_stop=lambda: bool(state.get("stop")))
             except Exception as e:                 # noqa: BLE001
                 rr = {"input_question": q, "session_id": session_id,
                       "answer": (str(e) if isinstance(e, agent_mod.ModelUnavailable)
@@ -407,9 +372,6 @@ async def _ask_entry(request: Request, actor: CurrentActor, force_data: bool = F
             # 检索范围已在上面用 kb_adapter.set_scope(kb_scope) 登记到线程上下文；
             # 不给 ask() 传 kb_ids（2026-10-20 cce1d3e 的方案，合流时被覆盖过一次，
             # 2026-10-21 恢复：形参传不进去那一步，kb_search 由模型自主调用）。
-            doc_context=ctx.get("context") or None,
-            doc_files=ctx.get("files") or None,
-            force_data=force_data,
         )
     except Exception as e:                         # noqa: BLE001
         # 模型不可用（网关没这个模型 / 连不上）时说人话，不要把 HTTPError 抛给用户看
@@ -439,27 +401,6 @@ async def _ask_entry(request: Request, actor: CurrentActor, force_data: bool = F
     r["user_name"] = user_name
     if file_warnings:
         r["doc_warnings"] = file_warnings
-    # 对话建任务：回答后再看一眼"这句话是不是要办一件事" → 拟草稿（**不建任务**）
-    # 严格模式：必须明说"建任务/下发/派给"或带明确时限，避免每句闲聊都弹草稿。
-    # 拟办失败绝不影响问答：只打日志，不抛。
-    # 只问数的接口不拟办（那是智能体分支的能力）。
-    try:
-        from app.core.database import SessionLocal as _SessionLocal
-        from app.services import dispatch_service as _ds
-
-        sid_for_task = r.get("session_id") or session_id
-        if not force_data and sid_for_task and r.get("answer"):
-            _db = _SessionLocal()
-            try:
-                prop = _ds.propose_from_chat(
-                    _db, actor.username, sid_for_task, q,
-                    alert_id=data.get("alert_id"), today=today, mode="auto")
-                if prop.get("intent"):
-                    r["task_draft"] = prop
-            finally:
-                _db.close()
-    except Exception as _exc:  # noqa: BLE001 - 拟办失败不影响问答
-        print('[task_draft] 自动拟办跳过：%s: %s' % (type(_exc).__name__, _exc), flush=True)
 
     # ── 大屏跳转意图（2026-10-21）──────────────────────────────────────
     # 只有带 want_screen 的调用（大屏前端）才调，其它调用方零开销。

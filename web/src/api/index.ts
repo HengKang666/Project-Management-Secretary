@@ -756,9 +756,6 @@ export const injectApi = {  items: () =>
     http.get<any, InjectPreviewData>('/inject/preview', { params }),
   nodes: () =>
     http.get<any, { items: RegistryNode[]; summary: Record<string, number> }>('/inject/nodes'),
-  routeRule: () => http.get<any, any>('/inject/route-rule'),
-  saveRouteRule: (values: Record<string, unknown>) =>
-    http.post<any, any>('/inject/route-rule', values),
   report: (params: { qa_id?: number; limit?: number }) =>
     http.get<any, any>('/inject/report', { params }),
 }

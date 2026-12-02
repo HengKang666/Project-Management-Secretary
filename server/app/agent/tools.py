@@ -121,8 +121,8 @@ async def query_data(ctx: RunContextWrapper[Ctx], sql: str) -> str:
     c = ctx.context
 
     def _run():
-        from app.secretary import agent as A
-        return A.execute('run_sql', {'sql': str(sql or '')})
+        from app.secretary import tools_db
+        return tools_db.run_sql(str(sql or ''))
 
     return _dump(await asyncio.to_thread(_run))
 
@@ -135,16 +135,16 @@ async def db_schema(ctx: RunContextWrapper[Ctx], table: str = '', keyword: str =
     c = ctx.context
 
     def _run():
-        from app.secretary import agent as A
+        from app.secretary import tools_db
         if list_tables:
-            out = A.execute('list_tables', {'keyword': str(keyword or '')})
+            out = tools_db.list_tables(str(keyword or ''))
             if isinstance(out, dict) and isinstance(out.get('rows'), list) and len(out['rows']) > 40:
                 out = dict(out, rows=out['rows'][:40], note='只列前 40 张；要具体的表用 table 看字段')
             return out
         if keyword:
-            return A.execute('find_column', {'keyword': str(keyword)})
+            return tools_db.find_column(str(keyword))
         if table:
-            return A.execute('describe_table', {'table': str(table)})
+            return tools_db.describe_table(str(table))
         return {'error': '要么给 table，要么给 keyword，要么 list_tables=true'}
 
     return _dump(await asyncio.to_thread(_run))

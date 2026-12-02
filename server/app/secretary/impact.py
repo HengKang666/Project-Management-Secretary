@@ -79,16 +79,6 @@ def _empty(why='（这一项是空的）'):
 
 
 # ── 探针 ────────────────────────────────────────────────────────────
-def _p_route(cur):
-    rows = _fetch(cur, 'select k, body, version_no from cfg.route_rule order by k')
-    if not rows:
-        return _empty('cfg.route_rule 里没有行，入口只能用代码兜底词表。')
-    return _text('\n\n'.join('## %s（v%s）\n%s' % (r['k'], r.get('version_no'),
-                                                  json.dumps(r['body'], ensure_ascii=False, indent=2)
-                                                  if isinstance(r['body'], (dict, list)) else str(r['body']))
-                             for r in rows))
-
-
 def _p_lex(cur):
     from app.secretary import lex_import
     total = 0
@@ -162,47 +152,42 @@ def _p_material(slot):
 
 
 CHAIN = [
-    {'key': 'route', 'name': '① 入口分流', 'items': [
-        {'key': 'route_rule', 'name': '入口判据（产物词表 / 动词 / 指代文件）',
-         'where': 'cfg.route_rule', 'editable': True, 'takes_effect': '下一轮',
-         'note': '判成问数还是干活；判错整条线走错。', 'editor': 'route_rule', 'probe': _p_route},
-    ]},
-    {'key': 'fix', 'name': '② 名称与错字纠错', 'items': [
+    {'key': 'fix', 'name': '① 名称与错字纠错', 'items': [
         {'key': 'lexicon', 'name': '七张纠错词典',
          'where': 't_nc_* / cfg.t_nc_word', 'editable': True, 'takes_effect': '60 秒',
          'note': '名称库、拼音表、错别字、标准词、单位规则；可批量导入，导完可立即生效。',
          'editor': 'lexicon', 'probe': _p_lex},
     ]},
-    {'key': 'askfill', 'name': '③ 补问法', 'items': [
+    {'key': 'askfill', 'name': '② 补问法', 'items': [
         {'key': 'askfill', 'name': '补问词与话术',
          'where': 'cfg.prompt_text.askfill（JSON）', 'editable': True, 'takes_effect': '下一轮',
          'note': '缺时间/对象时补一句；"on": false 整段关掉。', 'editor': 'askfill',
          'probe': _p_askfill},
     ]},
-    {'key': 'complete', 'name': '④ 补全表', 'items': [
+    {'key': 'complete', 'name': '③ 补全表', 'items': [
         {'key': 'complete_rule', 'name': '补全条目',
          'where': 'cfg.complete_rule', 'editable': True, 'takes_effect': '下一轮',
          'note': '命中后作为参考资料给问题确定。', 'editor': 'complete', 'probe': _p_complete},
     ]},
-    {'key': 'confirm', 'name': '⑤ 问题确定', 'items': [
+    {'key': 'confirm', 'name': '④ 问题确定', 'items': [
         {'key': 'confirm', 'name': '问题确定规则',
          'where': 'cfg.prompt_text.confirm', 'editable': True, 'takes_effect': '下一轮',
          'note': '把口语问句揉成一句可查的问题；空 = 原话往下传。', 'editor': 'text:confirm',
          'probe': _p_confirm},
     ]},
-    {'key': 'identity', 'name': '⑥ 装配 system：身份', 'items': [
+    {'key': 'identity', 'name': '⑤ 装配 system：身份', 'items': [
         {'key': 'identity', 'name': '身份（整个智能体就这一份）',
          'where': 'cfg.prompt_text.identity', 'editable': True, 'takes_effect': '下一轮',
          'note': '只说你是谁、服务谁；纪律写在作答规则里。', 'editor': 'text:identity',
          'probe': _p_identity},
     ]},
-    {'key': 'fetch', 'name': '⑦ 查数口径', 'items': [
+    {'key': 'fetch', 'name': '⑥ 查数口径', 'items': [
         {'key': 'material_fetch', 'name': '表字段 + 指标算法 + 必需过滤',
          'where': 'cfg.prompt_material（slot=fetch）', 'editable': True, 'takes_effect': '下一轮',
          'note': '模型写 SQL 的唯一依据。表、字段、指标怎么算都写在这里。',
          'editor': 'material:fetch', 'probe': _p_material('fetch')},
     ]},
-    {'key': 'answer', 'name': '⑧ 作答规则', 'items': [
+    {'key': 'answer', 'name': '⑦ 作答规则', 'items': [
         {'key': 'material_answer', 'name': '怎么写答案',
          'where': 'cfg.prompt_material（slot=answer）', 'editable': True, 'takes_effect': '下一轮',
          'note': '口吻、格式、数字出处、查不到怎么说。', 'editor': 'material:answer',

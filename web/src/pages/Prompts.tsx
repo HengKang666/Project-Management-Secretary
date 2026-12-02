@@ -5,7 +5,7 @@ import { Link } from 'react-router-dom'
 import Page from '../components/ui/Page'
 import { useTab } from '../components/ui/useTab'
 import { AskfillEditor, SectionList, TextKeyEditor } from '../components/PromptEditors'
-import { CompleteEditor, LexiconEditor, RouteRuleEditor } from '../components/ChainEditors'
+import { CompleteEditor, LexiconEditor } from '../components/ChainEditors'
 import { promptsApi } from '../api'
 
 const { Text, Paragraph } = Typography
@@ -95,8 +95,6 @@ function ChainTab() {
               <CompleteEditor />
             ) : open.editor === 'lexicon' ? (
               <LexiconEditor />
-            ) : open.editor === 'route_rule' ? (
-              <RouteRuleEditor />
             ) : open.editor.startsWith('text:') ? (
               <TextKeyEditor keyName={open.editor.split(':')[1]} onChanged={() => void load()} />
             ) : null}

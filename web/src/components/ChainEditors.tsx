@@ -7,65 +7,9 @@ import {
   SaveOutlined,
   UploadOutlined,
 } from '@ant-design/icons'
-import { injectApi, promptsApi } from '../api'
+import { promptsApi } from '../api'
 
 const { Text } = Typography
-
-/** 入口分流判据：整份 JSON，直接编。 */
-export function RouteRuleEditor() {
-  const [text, setText] = useState('')
-  const [saving, setSaving] = useState(false)
-
-  const load = () =>
-    injectApi
-      .routeRule()
-      .then((r: any) => setText(JSON.stringify(r?.values ?? r, null, 2)))
-      .catch((e) => message.error((e as Error).message))
-
-  useEffect(() => {
-    void load()
-  }, [])
-
-  const save = async () => {
-    let parsed: any
-    try {
-      parsed = JSON.parse(text)
-    } catch (e) {
-      message.error('JSON 格式不对：' + (e as Error).message)
-      return
-    }
-    setSaving(true)
-    try {
-      const r: any = await injectApi.saveRouteRule(parsed)
-      if (r?.error) message.error(r.error)
-      else {
-        message.success('已保存，下一轮生效')
-        await load()
-      }
-    } catch (e) {
-      message.error((e as Error).message)
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  return (
-    <Space direction="vertical" size={8} style={{ width: '100%' }}>
-      <Text type="secondary">产物词表 / 产出性动词 / 交付说法 / 指代文件的说法，整份 JSON。</Text>
-      <Input.TextArea
-        autoSize={{ minRows: 14, maxRows: 30 }}
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-      />
-      <Space>
-        <Button type="primary" size="small" icon={<SaveOutlined />} loading={saving} onClick={() => void save()}>
-          保存判据
-        </Button>
-        <Text type="secondary">存完下一轮生效</Text>
-      </Space>
-    </Space>
-  )
-}
 
 /** 补全表：整表可编辑。 */
 export function CompleteEditor() {
