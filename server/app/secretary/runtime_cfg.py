@@ -227,11 +227,21 @@ def verify_db(t: dict) -> dict:
 
 
 def test_conn(target: dict | None = None) -> dict:
-    """用页面上的（或当前的）连接做一次真实校验，不只证明端口通。"""
+    """用页面上的（或当前的）连接做一次真实校验，不只证明端口通。
+
+    ★ `db_name` 传空串 = 明确测「留空」，不再回落到当前库：否则页面把库名清掉点测试，
+      测的还是旧库，报「连通正常」，保存时才被拒（两处结论相反）。
+    """
     from app.secretary import config
     t = dict(config.DB)
+    src = target or {}
     for k in ('db_host', 'db_port', 'db_name', 'db_user', 'db_password'):
-        v = (target or {}).get(k)
+        if k not in src:
+            continue
+        v = src.get(k)
+        if k == 'db_name' and not str(v or '').strip():
+            t['db'] = ''
+            continue
         if v:
             t[{'db_host': 'host', 'db_port': 'port', 'db_name': 'db',
                'db_user': 'user', 'db_password': 'password'}[k]] = (
