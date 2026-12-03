@@ -27,8 +27,13 @@ WHITELIST = {
     'amount_unit': ('str', '金额单位：元 / 万元'),
     'date_format': ('str', '日期格式：YYYY-MM-DD / YYYY年M月D日'),
     'sign_off': ('str', '常用落款（单位/部门名）'),
+    # 2026-12-03：回答风格与身份追加也归个人。全站默认在「智能体配置」页由管理员改，
+    # 员工改自己这一份，只对自己的对话生效。
+    'answer_style': ('str', '我自己的回答风格，优先于全站默认（≤2000 字）'),
+    'persona': ('str', '我自己的身份追加，只对我生效（≤800 字）'),
 }
 _RANGES = {'body_pt': (12, 22), 'title_pt': (16, 36), 'line_spacing_pt': (20, 36)}
+_LIMITS = {'answer_style': 2000, 'persona': 800}
 
 
 class PrefError(ValueError):
@@ -55,10 +60,26 @@ def normalize(prefs: dict | None) -> dict:
             out[k] = int(num) if num == int(num) else num
         else:
             s = str(v).strip()
-            if len(s) > 60:
-                raise PrefError('%s 太长（≤60 字）' % k)
+            lim = _LIMITS.get(k, 60)
+            if len(s) > lim:
+                raise PrefError('%s 太长（≤%d 字）' % (k, lim))
             out[k] = s
     return out
+
+
+def resolve_style(global_text: str, prefs: dict | None) -> str:
+    """回答风格：个人那份优先，没配才用全站默认。"""
+    mine = str(((prefs or {}).get('answer_style') or '')).strip()
+    return mine or str(global_text or '').strip()
+
+
+def resolve_persona(global_identity: str, prefs: dict | None) -> str:
+    """身份：个人那份是**追加**在全局身份之后，不替换（红线：个人不许顶掉全局）。"""
+    base = str(global_identity or '').strip()
+    mine = str(((prefs or {}).get('persona') or '')).strip()
+    if not mine:
+        return base
+    return (base + '\n\n【我的身份补充】\n' + mine).strip()
 
 
 def _conn():

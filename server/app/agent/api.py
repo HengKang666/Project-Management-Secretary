@@ -9,9 +9,12 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 from app.agent import db, runtime, session as sess, trace
-from app.core.deps import CurrentActor, get_current_actor
+from app.core.deps import CurrentActor, get_current_actor, require_permission
 
 router = APIRouter(tags=["智能体"])
+
+# 身份/默认风格/工具开关/技能范围决定全站行为，2026-12-03 起仅管理员（`agent:config`）
+_CFG_GATE = [Depends(require_permission('agent:config'))]
 
 _ensured = False
 
@@ -120,7 +123,7 @@ def _when_not(t) -> str:
     return ''
 
 
-@router.get('/agent/config', summary='主智能体的配置')
+@router.get('/agent/config', summary='主智能体的配置', dependencies=_CFG_GATE)
 def read_config(actor: CurrentActor = Depends(get_current_actor)):
     from app.agent import config, runtime, skills
     from app.secretary import prompt_text
@@ -149,7 +152,7 @@ def overview(actor: CurrentActor = Depends(get_current_actor)):
             'today_sessions': int(row.get('sessions') or 0)}
 
 
-@router.put('/agent/config', summary='改主智能体的配置（保存即生效）')
+@router.put('/agent/config', summary='改主智能体的配置（保存即生效）', dependencies=_CFG_GATE)
 def write_config(body: ConfigIn, actor: CurrentActor = Depends(get_current_actor)):
     from app.secretary import prompt_text
     who = str(actor.user_id or '')

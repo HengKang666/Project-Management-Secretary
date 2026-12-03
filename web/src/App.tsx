@@ -3,6 +3,8 @@ import type { ReactNode } from 'react'
 import MainLayout from './layouts/MainLayout'
 import { useAuth } from './store/auth'
 import { useSite } from './store/site'
+import { runtimeBasename } from './api/base'
+import RequireAdmin from './components/ui/RequireAdmin'
 import Login from './pages/Login'
 import SiteConfig from './pages/SiteConfig'
 import Overview from './pages/Overview'
@@ -13,6 +15,10 @@ import Skills from './pages/Skills'
 import Kb from './pages/Kb'
 import Prompts from './pages/Prompts'
 import Flows from './pages/Flows'
+import Settings from './pages/Settings'
+import MySettings from './pages/MySettings'
+import MyKb from './pages/MyKb'
+import Users from './pages/Users'
 import { Spin } from 'antd'
 
 function RequireAuth({ children }: { children: ReactNode }) {
@@ -25,12 +31,9 @@ function RequireAuth({ children }: { children: ReactNode }) {
 
 /**
  * 部署前缀由**运行时**决定（FR-FE-001）：包内不写死，nginx 剥前缀。
- * 根路径部署 → undefined；挂在 /sandbox/ 下 → '/sandbox'。
+ * 规则与接口 baseURL 共用一处：`src/api/base.ts`（2026-12-03 白屏根因修在这）。
  */
-function runtimeBasename(): string | undefined {
-  const p = new URL('./', window.location.href).pathname.replace(/\/$/, '')
-  return p || undefined
-}
+
 
 export default function App() {
   const { loading, ready } = useSite()
@@ -61,34 +64,84 @@ export default function App() {
           }
         >
           <Route index element={<Navigate to="/chat" replace />} />
+
+          {/* 业务 */}
           <Route path="home" element={<Overview />} />
           <Route path="chat" element={<AgentChat />} />
           <Route path="screen" element={<ScreenAsk />} />
-          <Route path="agent" element={<Agent />} />
           <Route path="skills" element={<Skills />} />
           <Route path="kb" element={<Kb />} />
-          <Route path="prompts" element={<Prompts />} />
           <Route path="alerts" element={<Flows />} />
-          <Route path="tasks" element={<Navigate to="/alerts" replace />} />
-          {/* 「配置」= 原「设置」+「现场」合成一页（导航只剩一个入口） */}
-          <Route path="site" element={<SiteConfig />} />
-          <Route path="settings" element={<Navigate to="/site" replace />} />
-          <Route path="config" element={<Navigate to="/site" replace />} />
 
-          {/* 旧地址保底：书签 / 老链接仍能落到新的一级页 */}
+          {/* 我的：只改自己那一份（2026-12-03） */}
+          <Route path="me/settings" element={<MySettings />} />
+          <Route path="me/prefs" element={<Navigate to="/me/settings" replace />} />
+          <Route path="me/skills" element={<Skills mine />} />
+          <Route path="me/kb" element={<MyKb />} />
+
+          {/* 管理：仅管理员，地址直接敲也进不来 */}
+          <Route
+            path="admin/ask"
+            element={
+              <RequireAdmin>
+                <Prompts title="问数配置" />
+              </RequireAdmin>
+            }
+          />
+          <Route
+            path="admin/agent"
+            element={
+              <RequireAdmin>
+                <Agent title="智能体配置" />
+              </RequireAdmin>
+            }
+          />
+          <Route
+            path="admin/db"
+            element={
+              <RequireAdmin>
+                <SiteConfig title="数据库连接" />
+              </RequireAdmin>
+            }
+          />
+          <Route
+            path="admin/users"
+            element={
+              <RequireAdmin>
+                <Users />
+              </RequireAdmin>
+            }
+          />
+          <Route
+            path="admin/system"
+            element={
+              <RequireAdmin>
+                <Settings title="系统配置" />
+              </RequireAdmin>
+            }
+          />
+
+          {/* 旧地址保底：书签 / 老链接仍能落到新的一级页（非管理员由守卫送回概览） */}
+          <Route path="agent" element={<Navigate to="/admin/agent" replace />} />
+          <Route path="prompts" element={<Navigate to="/admin/ask" replace />} />
+          <Route path="site" element={<Navigate to="/admin/db" replace />} />
+          <Route path="settings" element={<Navigate to="/admin/system" replace />} />
+          <Route path="config" element={<Navigate to="/admin/db" replace />} />
+          <Route path="runtime" element={<Navigate to="/admin/db" replace />} />
+          <Route path="models" element={<Navigate to="/admin/db" replace />} />
+          <Route path="permissions" element={<Navigate to="/admin/users" replace />} />
+          <Route path="system" element={<Navigate to="/admin/system" replace />} />
+          <Route path="tasks" element={<Navigate to="/alerts" replace />} />
+
           <Route path="overview" element={<Navigate to="/home" replace />} />
           <Route path="specs" element={<Navigate to="/kb" replace />} />
-          <Route path="inject" element={<Navigate to="/prompts" replace />} />
-          <Route path="runtime" element={<Navigate to="/site" replace />} />
+          <Route path="inject" element={<Navigate to="/admin/ask" replace />} />
           <Route path="records" element={<Navigate to="/chat?tab=records" replace />} />
           <Route path="schema" element={<Navigate to="/kb?tab=libs" replace />} />
           <Route path="workflows" element={<Navigate to="/alerts" replace />} />
           <Route path="conflicts" element={<Navigate to="/kb" replace />} />
           <Route path="tags" element={<Navigate to="/kb" replace />} />
           <Route path="search" element={<Navigate to="/kb?tab=search" replace />} />
-          <Route path="permissions" element={<Navigate to="/site" replace />} />
-          <Route path="models" element={<Navigate to="/site" replace />} />
-          <Route path="system" element={<Navigate to="/site" replace />} />
           <Route path="history" element={<Navigate to="/chat?tab=records" replace />} />
           <Route path="audit" element={<Navigate to="/chat?tab=records" replace />} />
           <Route path="*" element={<Navigate to="/home" replace />} />

@@ -854,3 +854,30 @@ export const siteApi = {
   save: (body: Record<string, unknown>) => siteHttp.put<any, any>('/config', body),
   test: (body: Record<string, unknown>) => siteHttp.post<any, any>('/test', body),
 }
+
+// ══════════════════════════════════════════════════════════════
+//  我的（2026-12-03）：个人偏好 / 我的资料库 —— 只返回本人那一份
+// ══════════════════════════════════════════════════════════════
+
+export const meApi = {
+  prefs: () =>
+    agentHttp.get<any, { user_id: number; prefs: Record<string, unknown>; whitelist: Record<string, string> }>(
+      '/api/me/prefs'
+    ),
+  savePrefs: (prefs: Record<string, unknown>) =>
+    agentHttp.post<any, any>('/api/me/prefs', { prefs }),
+  personalKb: () => agentHttp.get<any, any>('/api/me/personal-kb'),
+  setDocType: (docId: number, docType: 'rule' | 'doc') =>
+    agentHttp.patch<any, any>(`/api/me/personal-kb/${docId}/type`, { doc_type: docType }),
+}
+
+// ══════════════════════════════════════════════════════════════
+//  账号与权限（只读）：员工来自 HR 的 t_employee，本地不改
+// ══════════════════════════════════════════════════════════════
+
+export const usersApi = {
+  list: () => http.get<any, any[]>('/users'),
+  roles: () => http.get<any, any[]>('/roles'),
+  permissions: () => http.get<any, any[]>('/permissions'),
+}
+

@@ -327,6 +327,7 @@ def unified_health():
 from pathlib import Path as _Path  # noqa: E402
 
 from fastapi.responses import FileResponse as _FileResponse  # noqa: E402
+from fastapi.responses import HTMLResponse as _HTMLResponse  # noqa: E402
 from fastapi.staticfiles import StaticFiles as _StaticFiles  # noqa: E402
 
 _AGENT_STATIC = _Path(__file__).resolve().parent / "secretary" / "static"
@@ -367,6 +368,32 @@ _SPA_DIST = _Path(__file__).resolve().parents[2] / "web" / "dist"
 _SPA_INDEX = _SPA_DIST / "index.html"
 if not _SPA_INDEX.is_file():
     logger.warning("前端 dist 未构建（%s），SPA 兜底不可用；开发模式请用 web 的 vite dev", _SPA_DIST)
+
+# 深链接（/admin/users、/me/kb）下的资源路径重写缓存：depth → (mtime, 改好的 index.html)
+_SPA_HTML: dict[int, tuple[float, str]] = {}
+
+
+def _spa_html(depth: int) -> str:
+    """按 URL 层级把 index.html 里的 `./assets/` 补成 `../`，否则深链接白屏。
+
+    根因（2026-12-03）：构建用相对 base（包内不写死前缀），浏览器却按**当前页面**
+    解析 `./assets/x.js`。访问 /admin/users 时基准是 /admin/ → 请求 /admin/assets/x.js
+    → 落到 SPA 兜底拿回 text/html → 模块脚本 MIME 不符 → #root 空 → 白屏。
+    前缀部署照样成立：/sandbox/admin/users 由 nginx 剥掉 /sandbox 后，后端看到的
+    仍是 /admin/users，补出的 ../../assets 由浏览器解析回 /sandbox/assets/。
+    """
+    mtime = _SPA_INDEX.stat().st_mtime
+    hit = _SPA_HTML.get(depth)
+    if hit is not None and hit[0] == mtime:
+        return hit[1]
+    raw = _SPA_INDEX.read_text(encoding="utf-8")
+    out = raw
+    if depth > 0:
+        pref = "../" * depth
+        out = raw.replace('"./assets/', '"' + pref + "assets/") \
+                 .replace("'./assets/", "'" + pref + "assets/")
+    _SPA_HTML[depth] = (mtime, out)
+    return out
 
 
 @app.get("/{full_path:path}", include_in_schema=False)
@@ -413,7 +440,9 @@ def spa_fallback(full_path: str):
         # index.html **绝不能缓存**：它决定加载哪个 hash 的 JS。
         # 若被浏览器缓存，前端重新构建后用户仍会拿到旧 JS → 表现为「改了看不到」
         # 甚至旧 JS + 新接口不匹配而白屏。
-        return _FileResponse(_SPA_INDEX, headers={"Cache-Control": "no-cache, must-revalidate"})
+        depth = len([s for s in full_path.split("/") if s])
+        return _HTMLResponse(_spa_html(depth),
+                             headers={"Cache-Control": "no-cache, must-revalidate"})
     return JSONResponse(
         {"detail": {"code": "NOT_FOUND", "message": "页面不存在（前端 dist 未构建）"}},
         status_code=404,

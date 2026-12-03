@@ -6,10 +6,12 @@ from fastapi import APIRouter, Depends, Request
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.core.deps import CurrentActor, get_current_actor
+from app.core.deps import CurrentActor, get_current_actor, require_permission
 from app.secretary import catalog as C
 
-router = APIRouter(prefix='/catalog', tags=['目录与词表'])
+# 目录、词表、文档元数据属于全站口径，2026-12-03 起仅管理员
+router = APIRouter(prefix='/catalog', tags=['目录与词表'],
+                   dependencies=[Depends(require_permission('catalog:manage'))])
 
 
 @router.post('/seed', summary='灌默认目录与词表（幂等）')

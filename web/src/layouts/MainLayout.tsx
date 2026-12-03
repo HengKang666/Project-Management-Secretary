@@ -7,11 +7,14 @@ import {
   BookOutlined,
   CloudServerOutlined,
   ClusterOutlined,
+  DatabaseOutlined,
   DesktopOutlined,
   LogoutOutlined,
   MessageOutlined,
   RobotOutlined,
   SettingOutlined,
+  SlidersOutlined,
+  TeamOutlined,
   ThunderboltOutlined,
   UserOutlined,
 } from '@ant-design/icons'
@@ -22,20 +25,44 @@ import { useSite } from '../store/site'
 const { Sider, Content } = Layout
 const { Text } = Typography
 
-const NAV = [
+/**
+ * 菜单分三组（2026-12-03）：业务 / 我的 / 管理。
+ * 「管理」组只对 admin 渲染 —— 系统配置、数据库连接这些普通员工看不见。
+ * 页面藏起来只是第一道；后端每个写接口另有权限码闸口（见 rbac_config）。
+ */
+const BIZ = [
   { key: '/home', icon: <AppstoreOutlined />, label: '概览' },
-  { key: '/chat', icon: <MessageOutlined />, label: '对话' },
+  { key: '/chat', icon: <MessageOutlined />, label: '智能体' },
   { key: '/screen', icon: <DesktopOutlined />, label: '大屏问数' },
-  { key: '/agent', icon: <RobotOutlined />, label: '智能体' },
   { key: '/skills', icon: <ThunderboltOutlined />, label: '技能' },
   { key: '/kb', icon: <BookOutlined />, label: '知识库' },
-  { key: '/prompts', icon: <ClusterOutlined />, label: '提示词' },
   { key: '/alerts', icon: <AlertOutlined />, label: '工作流' },
-  { key: '/site', icon: <CloudServerOutlined />, label: '配置' },
 ]
 
+const MINE = [
+  { key: '/me/settings', icon: <SlidersOutlined />, label: '我的设置' },
+  { key: '/me/skills', icon: <ThunderboltOutlined />, label: '我的技能' },
+  { key: '/me/kb', icon: <BookOutlined />, label: '我的资料库' },
+]
+
+const ADMIN = [
+  { key: '/admin/ask', icon: <ClusterOutlined />, label: '问数配置' },
+  { key: '/admin/agent', icon: <RobotOutlined />, label: '智能体配置' },
+  { key: '/admin/db', icon: <DatabaseOutlined />, label: '数据库连接' },
+  { key: '/admin/users', icon: <TeamOutlined />, label: '账号与权限' },
+  { key: '/admin/system', icon: <SettingOutlined />, label: '系统配置' },
+]
+
+const ALL = [...BIZ, ...MINE, ...ADMIN]
+
+const menuItem = (n: { key: string; icon: React.ReactNode; label: string }) => ({
+  key: n.key,
+  icon: n.icon,
+  label: <Link to={n.key}>{n.label}</Link>,
+})
+
 export default function MainLayout() {
-  const { user, logout } = useAuth()
+  const { user, roles, logout } = useAuth()
   const { status } = useSite()
   const navigate = useNavigate()
   const location = useLocation()
@@ -48,11 +75,21 @@ export default function MainLayout() {
   }, [])
 
   const dark = prefs.sider === 'dark'
+  const isAdmin = roles.includes('admin')
 
   const selectedKey = useMemo(() => {
-    const seg = '/' + (location.pathname.split('/')[1] || 'home')
-    return NAV.some((n) => n.key === seg) ? seg : '/home'
+    const hit = ALL.find(
+      (n) => location.pathname === n.key || location.pathname.startsWith(n.key + '/')
+    )
+    return hit?.key ?? '/home'
   }, [location.pathname])
+
+  const menuItems = useMemo(() => {
+    const out: any[] = BIZ.map(menuItem)
+    out.push({ type: 'group', label: '我的', children: MINE.map(menuItem) })
+    if (isAdmin) out.push({ type: 'group', label: '管理', children: ADMIN.map(menuItem) })
+    return out
+  }, [isAdmin])
 
   return (
     <Layout style={{ minHeight: '100vh' }}>
@@ -78,11 +115,7 @@ export default function MainLayout() {
             theme={dark ? 'dark' : 'light'}
             mode="inline"
             selectedKeys={[selectedKey]}
-            items={NAV.map((n) => ({
-              key: n.key,
-              icon: n.icon,
-              label: <Link to={n.key}>{n.label}</Link>,
-            }))}
+            items={menuItems}
             style={{ borderInlineEnd: 0 }}
           />
           <div

@@ -9,9 +9,9 @@
     GET/PUT /api/v1/prompts/complete    补全表（第 4 步用；2026-11-03 恢复）
     GET  /api/v1/prompts/lexicon/{key}  纠错词典（页面直接增删改查）
 
-权限口径（2026-11-02 Fred 定）：**登录用户都能改，不设管理员闸**。
-这 13 个接口一律只 `Depends(get_current_actor)`；前端 `/prompts` 页面对所有登录用户开放。
-要收紧是另一件事，**别自己加 `is_admin` 判断** —— 加之前先问。
+权限口径：**2026-12-03 起收紧为仅管理员**（`prompt:manage`）。此前是"登录用户都能改"，
+Fred 这次要求把系统配置与个人配置分开，口径/规则/词典决定全站回答，只给管理员改；
+普通员工改自己的那一份走 `/api/me/prefs`。
 """
 from __future__ import annotations
 
@@ -23,9 +23,10 @@ import time
 from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
 from fastapi.responses import JSONResponse, Response
 
-from app.core.deps import CurrentActor, get_current_actor
+from app.core.deps import CurrentActor, get_current_actor, require_permission
 
-router = APIRouter(prefix='/prompts', tags=['提示词'])
+router = APIRouter(prefix='/prompts', tags=['提示词'],
+                   dependencies=[Depends(require_permission('prompt:manage'))])
 
 _HEAD = re.compile(r'^(#{1,4})\s+(.+?)\s*$', re.M)
 

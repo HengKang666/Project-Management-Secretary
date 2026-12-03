@@ -71,12 +71,14 @@ async def upload(file: UploadFile = File(...), role_code: str = Form(''),
 @router.post('', summary='新建技能：直接写正文（不传文件）')
 async def create_spec(request: Request, actor: CurrentActor = Depends(get_current_actor)):
     body = await request.json()
+    # 归属：全局（所有人都能用）只有管理员能建；普通员工建的只能归自己（2026-12-03）
+    scope = 'global' if (body.get('owner_scope') == 'global' and actor.is_admin) else 'own'
     res = SP.create(actor.user_id, name=body.get('name') or '', body=body.get('body') or '',
                     role_code=body.get('role_code') or '',
                     when_to_use=body.get('when_to_use') or '',
                     applies=body.get('applies') or [], product=body.get('product') or '',
                     check_items=body.get('check_items') or [],
-                    owner_scope=body.get('owner_scope') or 'own',
+                    owner_scope=scope,
                     user_code=actor.username)
     return _jr(res, 400 if res.get('error') else 200)
 

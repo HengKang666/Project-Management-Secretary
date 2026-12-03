@@ -109,15 +109,15 @@ function AgentTab() {
   return (
     <Paragraph style={{ margin: 0 }}>
       身份在问数线链路的第 6 项（装配 system）；回答风格、技能读取范围、工具开关、模型在{' '}
-      <Link to="/agent">智能体页</Link>。
+      <Link to="/admin/agent">智能体页</Link>。
     </Paragraph>
   )
 }
 
-export default function Prompts() {
+export default function Prompts({ title = '提示词' }: { title?: string }) {
   const [tab, setTab] = useTab('ask', ['ask', 'agent'])
   return (
-    <Page title="提示词">
+    <Page title={title}>
       <div style={{ background: '#fff', borderRadius: 8, padding: 16 }}>
         <Tabs
           activeKey={tab}

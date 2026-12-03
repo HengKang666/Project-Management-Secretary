@@ -119,7 +119,7 @@ export default function AgentConfigPanel() {
                   <Paragraph style={{ margin: 0, whiteSpace: 'pre-wrap' }} type={cfg.identity ? undefined : 'secondary'}>
                     {cfg.identity || '（还没配身份，用代码里的兜底）'}
                   </Paragraph>
-                  <Link to="/prompts?tab=ask">去提示词页改</Link>
+                  <Link to="/admin/ask?tab=ask">去提示词页改</Link>
                 </Space>
               </Field>
               <Field label="回答风格" hint={`留空 = 中性默认　${style.length}/2000`}>
@@ -210,7 +210,7 @@ export default function AgentConfigPanel() {
                 {cfg.model ? `${Math.round((cfg.model.compact_at ?? 0) * 100)}%` : '—'}
               </Field>
               <Field label="改这些" hint="模型与端点在设置页改；这几项是代码里的默认值">
-                <Link to="/settings">去设置页</Link>
+                <Link to="/admin/system">去设置页</Link>
               </Field>
             </div>
           ),

@@ -754,8 +754,11 @@ def my_prefs(actor: CurrentActor = Depends(get_current_actor)):
 async def set_my_prefs(request: Request, actor: CurrentActor = Depends(get_current_actor)):
     from app.secretary import prefs as P
     data = await _read_json(request)
+    # {"prefs": {}} 也要当成「清空」：写成 `data.get("prefs") or data` 时空对象是 falsy，
+    # 会落回整个 body，被 normalize 当成不认识的键报 400（2026-12-03 实测）。
+    body = data.get("prefs") if isinstance(data, dict) and "prefs" in data else data
     try:
-        res = P.set(actor.user_id, data.get("prefs") or data or {})
+        res = P.set(actor.user_id, body or {})
     except P.PrefError as exc:
         return _jr({"error": str(exc)}, status_code=400)
     return _jr(res)
@@ -770,3 +773,14 @@ def my_personal_kb(actor: CurrentActor = Depends(get_current_actor)):
         return _jr({"kb_id": kb_id, **K.stats(actor.user_id), "documents": docs})
     except K.PersonalKbError as exc:
         return _jr({"error": str(exc)}, status_code=503)
+
+
+@router.patch("/me/personal-kb/{doc_id}/type", summary="把本人资料库里的一份文件标成规则或资料")
+async def set_personal_doc_type(doc_id: int, request: Request,
+                                actor: CurrentActor = Depends(get_current_actor)):
+    from app.secretary import personal_kb as K
+    data = await _read_json(request)
+    try:
+        return _jr(K.set_doc_type(actor.user_id, doc_id, data.get("doc_type") or ""))
+    except K.PersonalKbError as exc:
+        return _jr({"error": str(exc)}, status_code=400)

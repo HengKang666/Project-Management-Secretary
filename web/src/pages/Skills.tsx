@@ -17,6 +17,7 @@ import type { ColumnsType } from 'antd/es/table'
 import { PlusOutlined } from '@ant-design/icons'
 import Page from '../components/ui/Page'
 import { specsApi } from '../api'
+import { useAuth } from '../store/auth'
 
 const { Text } = Typography
 
@@ -28,6 +29,7 @@ type Row = {
   status: 'published' | 'pending' | 'retired'
   updated_at?: string
   role_code?: string
+  owner?: string
 }
 
 const STATUS: Record<Row['status'], { text: string; color: string }> = {
@@ -38,7 +40,7 @@ const STATUS: Record<Row['status'], { text: string; color: string }> = {
 
 const dt = (v?: string | null) => (v ? String(v).slice(0, 16).replace('T', ' ') : '—')
 
-export default function Skills() {
+export default function Skills({ mine = false }: { mine?: boolean }) {
   const [rows, setRows] = useState<Row[]>([])
   const [roles, setRoles] = useState<{ code: string; label: string }[]>([])
   const [loading, setLoading] = useState(false)
@@ -48,6 +50,8 @@ export default function Skills() {
   const [cur, setCur] = useState<any>(null)
   const [saving, setSaving] = useState(false)
   const [form] = Form.useForm()
+  const { roles: myRoles } = useAuth()
+  const isAdmin = myRoles.includes('admin')
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -100,12 +104,13 @@ export default function Skills() {
   const filtered = useMemo(
     () =>
       rows.filter((r) => {
+        if (mine && r.owner !== '本人') return false
         if (status && r.status !== status) return false
         if (!q.trim()) return true
         const s = (r.name + r.when_to_use + r.product).toLowerCase()
         return s.includes(q.trim().toLowerCase())
       }),
-    [rows, q, status]
+    [rows, q, status, mine]
   )
 
   const openNew = () => {
@@ -146,6 +151,8 @@ export default function Skills() {
     const v = await form.validateFields()
     return {
       ...v,
+      // 归属：全局只有管理员能建，普通员工由后端强制归本人（2026-12-03）
+      ...(isAdmin ? { owner_scope: v.owner_scope || 'global' } : {}),
       applies: String(v.applies || '')
         .split(/[,，、]/)
         .map((s) => s.trim())
@@ -305,7 +312,7 @@ export default function Skills() {
 
   return (
     <Page
-      title="技能"
+      title={mine ? '我的技能' : '技能'}
       extra={
         <Button type="primary" icon={<PlusOutlined />} onClick={openNew}>
           新建技能
@@ -392,6 +399,21 @@ export default function Skills() {
               options={roles.map((r) => ({ value: r.code, label: r.label }))}
             />
           </Form.Item>
+          {isAdmin && (
+            <Form.Item
+              name="owner_scope"
+              label="归属"
+              initialValue="global"
+              extra="全局＝所有人都能用；本人＝只有你自己"
+            >
+              <Select
+                options={[
+                  { value: 'global', label: '全局' },
+                  { value: 'own', label: '本人' },
+                ]}
+              />
+            </Form.Item>
+          )}
           <Form.Item name="when_to_use" label="什么时候用" rules={[{ required: true, message: '写一句判断条件' }]}>
             <Input.TextArea autoSize={{ minRows: 2, maxRows: 4 }} placeholder="一句话，模型靠这句判断要不要读" />
           </Form.Item>

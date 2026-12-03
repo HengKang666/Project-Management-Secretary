@@ -10,16 +10,19 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
 
-from app.core.deps import CurrentActor, get_current_actor
+from app.core.deps import CurrentActor, get_current_actor, require_permission
 
 router = APIRouter(prefix='/runtime', tags=['运行配置'])
+
+# 这三条都涉及数据库连接与模型通道，2026-12-03 起仅管理员（`conn:config`）
+_GATE = [Depends(require_permission('conn:config'))]
 
 
 def _jr(data, status_code: int = 200):
     return JSONResponse(content=data, status_code=status_code)
 
 
-@router.get('/config', summary='运行配置当前值 + 代码默认值')
+@router.get('/config', summary='运行配置当前值 + 代码默认值', dependencies=_GATE)
 def get_config(actor: CurrentActor = Depends(get_current_actor)):
     from app.secretary import config, runtime_cfg
     runtime_cfg.ensure()
@@ -42,7 +45,7 @@ def get_config(actor: CurrentActor = Depends(get_current_actor)):
     })
 
 
-@router.put('/config', summary='保存运行配置（空串 = 恢复代码默认）')
+@router.put('/config', summary='保存运行配置（空串 = 恢复代码默认）', dependencies=_GATE)
 async def save_config(request: Request, actor: CurrentActor = Depends(get_current_actor)):
     from app.secretary import runtime_cfg
     try:
@@ -55,7 +58,7 @@ async def save_config(request: Request, actor: CurrentActor = Depends(get_curren
     return _jr(res, 200 if res.get('ok') else 500)
 
 
-@router.post('/test', summary='试连业务库')
+@router.post('/test', summary='试连业务库', dependencies=_GATE)
 async def test(request: Request, actor: CurrentActor = Depends(get_current_actor)):
     from app.secretary import runtime_cfg
     try:

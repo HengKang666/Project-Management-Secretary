@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import json
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 
 from app.core.deps import CurrentActor, get_current_actor
 from app.secretary import inject, inject_store, report
@@ -55,6 +55,10 @@ async def save_text(request: Request, actor: CurrentActor = Depends(get_current_
         res = inject_store.set_scoped(body.get('k') or '', body.get('body') or '',
                                       user=actor.user_id, who=actor.username)
     else:
+        # 全局那份改的是所有人的常驻提示词，2026-12-03 起仅管理员（本人那份走 scope=user）
+        if not actor.is_admin:
+            raise HTTPException(status_code=403, detail={
+                'code': 'NO_PERMISSION', 'message': '只有管理员能改全局注入文本'})
         res = inject_store.save(body.get('k') or '', body.get('body') or '', user=actor.username)
     return _jr(res, 400 if res.get('error') else 200)
 
@@ -66,6 +70,9 @@ def get_budget(actor: CurrentActor = Depends(get_current_actor)):
 
 @router.post('/budget', summary='改常驻字数上限（默认 6000）')
 async def set_budget(request: Request, actor: CurrentActor = Depends(get_current_actor)):
+    if not actor.is_admin:
+        raise HTTPException(status_code=403, detail={
+            'code': 'NO_PERMISSION', 'message': '只有管理员能改常驻字数上限'})
     body = await request.json()
     res = inject_store.set_budget(body.get('resident_chars') or 6000, user=actor.username)
     return _jr(res, 400 if res.get('error') else 200)

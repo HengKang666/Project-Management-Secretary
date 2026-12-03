@@ -1,4 +1,5 @@
 import axios, { AxiosError } from 'axios'
+import { APP_BASE } from './base'
 
 const TOKEN_KEY = 'kb_token'
 const USER_KEY = 'kb_user'
@@ -84,7 +85,7 @@ function createClient(baseURL: string) {
       if (status === 401 && !needSetup) {
         clearToken()
         if (!location.pathname.endsWith('/login')) {
-          location.replace('./login')
+          location.replace(APP_BASE + '/login')
         }
       }
 
@@ -104,16 +105,15 @@ function createClient(baseURL: string) {
   return inst
 }
 
-/** 知识库 / 管理面接口：`api/v1/*`（相对路径，前缀由 nginx 剥） */
-export const http = createClient('api/v1')
+/** 知识库 / 管理面接口：绝对路径 `${前缀}/api/v1/*`（2026-12-03：深链接下相对路径会打到 /admin/api/...） */
+export const http = createClient(APP_BASE + '/api/v1')
 
 /**
  * 问数 / 智能体 / 工作流接口。
- * ⚠️ 调用方写的是完整路径（'/api/sessions'、'/api/workflows/docs'），所以 baseURL 必须为空：
- *    前导斜杠由请求拦截器去掉，浏览器按当前页面 URL 解析成相对路径。
- *    （baseURL 若再给 'api'，拼出来就是 api/api/sessions → 404，2026-11-19 踩过。）
+ * ⚠️ 调用方写的是完整路径（'/api/sessions'、'/api/workflows/docs'），前导斜杠由请求拦截器去掉，
+ *    再与绝对 baseURL 拼成 `${前缀}/api/sessions` —— 不再按页面地址解析。
  */
-export const agentHttp = createClient('')
+export const agentHttp = createClient(APP_BASE)
 
-/** 现场配置接口：`api/v1/site/*` */
-export const siteHttp = createClient('api/v1/site')
+/** 现场配置接口：`${前缀}/api/v1/site/*` */
+export const siteHttp = createClient(APP_BASE + '/api/v1/site')

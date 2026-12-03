@@ -206,10 +206,10 @@ function LookTab() {
   )
 }
 
-export default function Settings() {
+export default function Settings({ title = '设置' }: { title?: string }) {
   const [tab, setTab] = useTab('model', ['model', 'source', 'storage', 'look'])
   return (
-    <Page title="设置">
+    <Page title={title}>
       <div style={{ background: '#fff', borderRadius: 8, padding: 16, maxWidth: 960 }}>
         <Tabs
           activeKey={tab}

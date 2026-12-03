@@ -10,7 +10,7 @@
     GET  /api/v1/caliber/tables                 可选表（业务字典）
     GET  /api/v1/caliber/columns?table=xxx      可选列
 
-权限口径同 /prompts（2026-11-02 Fred 定）：登录用户都能改，不设管理员闸。
+权限口径：2026-12-03 起仅管理员（`prompt:manage`，指标契约属问数口径，决定全站回答）。
 """
 from __future__ import annotations
 
@@ -18,10 +18,11 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse
 
-from app.core.deps import CurrentActor, get_current_actor
+from app.core.deps import CurrentActor, get_current_actor, require_permission
 from app.secretary import caliber
 
-router = APIRouter(prefix='/caliber', tags=['指标契约'])
+router = APIRouter(prefix='/caliber', tags=['指标契约'],
+                   dependencies=[Depends(require_permission('prompt:manage'))])
 
 
 def _jr(data, status_code: int = 200):

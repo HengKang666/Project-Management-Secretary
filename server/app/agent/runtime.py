@@ -61,21 +61,29 @@ def _field(obj, name: str) -> str:
     return str(v or '')
 
 
-def identity() -> str:
-    """身份只有一处：提示词页的「身份」。读不到才用代码兜底。占位符要替换掉再给模型。"""
+def identity(user_id: int | None = None) -> str:
+    """身份只有一处：提示词页的「身份」。读不到才用代码兜底。占位符要替换掉再给模型。
+
+    2026-12-03：个人在「我的偏好」里填的身份补充**追加**在全局之后，只对本人生效。
+    """
     try:
-        from app.secretary import prompt_text, prompts_data, project
+        from app.secretary import prefs, prompt_text, prompts_data, project
         t = (prompt_text.get('identity', prompts_data.IDENTITY_FALLBACK) or '').strip()
-        return project.fill(t) if t else DEFAULT_IDENTITY
+        base = project.fill(t) if t else DEFAULT_IDENTITY
+        return prefs.resolve_persona(base, prefs.get(int(user_id)) if user_id else {})
     except Exception:                              # noqa: BLE001
         return DEFAULT_IDENTITY
 
 
-def style_text() -> str:
-    """回答风格是页面上的一段话；没配就不加这一节，走中性。"""
+def style_text(user_id: int | None = None) -> str:
+    """回答风格是页面上的一段话；没配就不加这一节，走中性。
+
+    2026-12-03：个人那份（我的偏好里的``answer_style``）优先于全站默认。
+    """
     try:
-        from app.secretary import prompt_text
-        return (prompt_text.get('agent_style', '') or '').strip()
+        from app.secretary import prefs, prompt_text
+        base = prompt_text.get('agent_style', '') or ''
+        return prefs.resolve_style(base, prefs.get(int(user_id)) if user_id else {})
     except Exception:                              # noqa: BLE001
         return ''
 
@@ -149,8 +157,8 @@ def catalog_text(user_id: int) -> str:
 def instructions(ctx: Ctx) -> str:
     catalog = catalog_text(ctx.user_id) or '（还没配技能，按通用能力做）'
     about = memory.about(ctx.user_id, config.ABOUT_MAX)
-    lines = [identity(), '', '【作业规则】'] + ['- ' + r for r in RULES] + ['', '【技能目录】', catalog]
-    style = style_text()
+    lines = [identity(ctx.user_id), '', '【作业规则】'] + ['- ' + r for r in RULES] + ['', '【技能目录】', catalog]
+    style = style_text(ctx.user_id)
     if style:
         lines += ['', '【回答风格】', style]
     off = disabled_tools()

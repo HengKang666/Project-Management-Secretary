@@ -36,6 +36,11 @@ ALL_PERMISSIONS: dict[str, str] = {
     "user:read": "查看用户", "user:manage": "管理用户",
     "audit:read": "查看审计日志",
     "system:config": "系统配置（模型档位等）", "system:scan": "全库一致性扫描",
+    # 管理面（2026-12-03 配置分线：这几项决定全站回答，只给管理员）
+    "prompt:manage": "改问数口径、作答规则、纠错词典、元数据说明",
+    "agent:config": "改智能体身份、默认回答风格、工具开关、技能范围",
+    "conn:config": "改数据库连接与模型通道",
+    "catalog:manage": "改数据表说明、文档目录与元数据",
 }
 
 ROLE_PERMISSIONS: dict[str, set[str]] = {

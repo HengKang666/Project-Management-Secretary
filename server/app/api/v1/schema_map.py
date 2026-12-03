@@ -7,10 +7,12 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Request
 
-from app.core.deps import CurrentActor, get_current_actor
+from app.core.deps import CurrentActor, get_current_actor, require_permission
 from app.secretary import schema_map as S
 
-router = APIRouter(prefix='/schema', tags=['库结构'])
+# 表说明写回业务库注释，2026-12-03 起仅管理员
+router = APIRouter(prefix='/schema', tags=['库结构'],
+                   dependencies=[Depends(require_permission('catalog:manage'))])
 
 
 @router.get('/overview', summary='全库全景：四组×表×字段数×行数×页面入口')

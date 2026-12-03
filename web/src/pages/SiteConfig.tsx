@@ -47,7 +47,7 @@ function TestLine({ result }: { result: TestResult }) {
  * 三段各带一次连通性测试，保存后立即重连新库（FR-CFG-002）；
  * 初始管理员已存在时只跳过、不覆盖口令。
  */
-export default function SiteConfig() {
+export default function SiteConfig({ title = '现场配置' }: { title?: string }) {
   const { status, refresh } = useSite()
   const [pgForm] = Form.useForm()
   const [dbForm] = Form.useForm()
@@ -180,7 +180,7 @@ export default function SiteConfig() {
     <div style={{ maxWidth: 980, margin: '40px auto', padding: '0 16px' }}>
       <Space direction="vertical" size={2} style={{ width: '100%', marginBottom: 16 }}>
         <Title level={4} style={{ marginBottom: 0 }}>
-          <CloudServerOutlined /> 现场配置
+          <CloudServerOutlined /> {title}
         </Title>
         <Text type="secondary">
           一个现场 = 一个 PostgreSQL 库。填完三条连接保存后，本实例立即连到该库。

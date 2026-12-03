@@ -129,6 +129,35 @@ def kb_id_for(user_id: int) -> int:
     return ensure(int(user_id))
 
 
+def set_doc_type(user_id: int, doc_id: int, doc_type: str) -> dict:
+    """把本人资料库里的一份文件标成 rule（每轮注入）或 doc（只在检索时出现）。
+
+    2026-12-03：文件入库时 `doc_type` 是按文件名猜的（`pipeline._doc_type_of`），
+    猜错之后没有任何入口能改，于是「规则」这条注入通道实际上用不上。
+    """
+    kind = str(doc_type or '').strip().lower()
+    if kind not in ('rule', 'doc'):
+        raise PersonalKbError('类型只能是 rule（规则，每轮注入）或 doc（资料，检索用）')
+    kid = ensure(int(user_id))
+    conn = _conn()
+    try:
+        cur = conn.cursor()
+        try:
+            cur.execute('UPDATE document SET doc_type=%s WHERE id=%s AND kb_id=%s RETURNING id',
+                        (kind, int(doc_id), int(kid)))
+            row = cur.fetchone()
+        finally:
+            cur.close()
+    finally:
+        try:
+            conn.close()
+        except Exception:                          # noqa: BLE001
+            pass
+    if not row:
+        raise PersonalKbError('这份文件不在你的资料库里')
+    return {'doc_id': int(doc_id), 'doc_type': kind}
+
+
 def with_personal(scope, user_id: int, user_code: str | None = None) -> list[int]:
     """把"我的资料库"并进检索范围（去重、保序）。
 
