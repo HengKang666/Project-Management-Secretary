@@ -147,7 +147,7 @@ export default function ChatHistory() {
     } catch {
       /* 隐私模式下 localStorage 不可用，忽略 */
     }
-    navigate('/chat')
+    navigate('/agent-chat')
   }
 
   /**

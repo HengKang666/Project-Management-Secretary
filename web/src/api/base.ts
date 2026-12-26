@@ -12,7 +12,11 @@
  *    访问 /admin/users 时 'api/v1/...' 会变成 /admin/api/v1/... → 404。
  */
 const ROUTE_ROOTS = new Set([
-  'login', 'home', 'chat', 'screen', 'skills', 'kb', 'alerts', 'me', 'admin',
+  'login', 'home', 'chat', 'agent-chat', 'screen', 'skills', 'kb', 'alerts', 'me', 'admin',
+  // FND-02 新增/补齐的一级路由：直接打开（整页刷新）时不能被当成部署前缀
+  'actions', 'rules', 'secretary', 'cases',
+  // 2026-12-25 重构新增一级路由：/assistant（AI 助手）与 /workbench（管理员工作台）
+  'assistant', 'workbench',
   // 旧地址（重定向用），同样不能被当前缀
   'agent', 'prompts', 'site', 'settings', 'config', 'runtime', 'models', 'system',
   'permissions', 'tasks', 'overview', 'specs', 'inject', 'records', 'schema',

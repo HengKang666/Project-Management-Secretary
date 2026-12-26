@@ -9,6 +9,8 @@ import { useAgent } from '../components/agent/useAgent'
 import MessageView, { JumpToBottom } from '../components/agent/MessageView'
 import Composer from '../components/agent/Composer'
 import TraceRail from '../components/agent/TraceRail'
+import DocReader from '../components/agent/DocReader'
+import type { Citation } from '../components/agent/citations'
 import type { FilePart } from '../components/agent/types'
 import ChatHistory from './ChatHistory'
 
@@ -24,6 +26,7 @@ function ChatPane() {
   const scrollRef = useRef<HTMLDivElement>(null)
   const followRef = useRef(true)
   const [showJump, setShowJump] = useState(false)
+  const [cite, setCite] = useState<Citation | null>(null)
 
   const loadSessions = async () => {
     try {
@@ -77,7 +80,7 @@ function ChatPane() {
     toBottom()
   }
 
-  /** 从概览页点一行进来：`/chat?session=<id>` */
+  /** 从概览页点一行进来：`/agent-chat?session=<id>` */
   useEffect(() => {
     const sid = sp.get('session')
     if (!sid) return
@@ -229,7 +232,7 @@ function ChatPane() {
               <Empty description="今天要办什么？" image={Empty.PRESENTED_IMAGE_SIMPLE} />
             </div>
           ) : (
-            msgs.map((m) => <MessageView key={m.key} m={m} />)
+            msgs.map((m) => <MessageView key={m.key} m={m} onOpenDoc={setCite} />)
           )}
           {!running && msgs.length > 0 && lastUser && (
             <Button
@@ -248,6 +251,7 @@ function ChatPane() {
       </div>
 
       <TraceRail runId={runId} />
+      <DocReader cite={cite} onClose={() => setCite(null)} />
     </div>
   )
 }

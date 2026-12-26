@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>工作台 · 指标口径 · AI 办公平台 样稿</title>
+  <link rel="stylesheet" href="../assets/app.css">
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="01-home.html" aria-label="AI 办公平台 首页">
+    <span class="brand-mark">秘</span>
+    <span class="brand-name">AI 办公平台</span>
+    <span class="brand-sep"></span>
+    <span class="brand-org">随州供电</span>
+  </a>
+  <nav class="nav" aria-label="主导航">
+    <a href="01-home.html" class="">首页</a>
+    <a href="02-secretary-chat.html" class="">我的秘书</a>
+    <a href="08-systems-list.html" class="active" aria-current="page">工作台</a>
+  </nav>
+  <div class="topbar-right">
+    <button class="bell" type="button" aria-label="通知，3 条未读">
+      <span class="ic i-bell "></span>
+      <span class="badge-count">3</span>
+    </button>
+    <div class="user-chip">
+      <span class="avatar user">王</span>
+      <span class="name">王建国</span>
+      <span class="ic i-chev-d sm"></span>
+    </div>
+  </div>
+</header>
+<div class="console">
+<aside class="sidebar" aria-label="工作台导航">
+  <div class="side-group">
+    <div class="side-label">总览</div>
+    <a class="side-item" href="11-admin-dashboard.html"><span class="ic i-grid "></span><span>仪表盘</span></a>
+  </div>
+  <div class="side-group">
+    <div class="side-label">业务</div>
+    <a class="side-item" href="08-systems-list.html"><span class="ic i-folder "></span><span>业务系统</span></a>
+    <a class="side-item" href="#"><span class="ic i-task "></span><span>事项定义</span></a>
+  </div>
+  <div class="side-group">
+    <div class="side-label">数据</div>
+    <a class="side-item" href="#"><span class="ic i-db "></span><span>数据源</span></a>
+    <a class="side-item" href="#"><span class="ic i-table "></span><span>数据集与字段</span></a>
+    <a class="side-item active" href="13-admin-metrics.html" aria-current="page"><span class="ic i-chart "></span><span>指标口径</span></a>
+  </div>
+  <div class="side-group">
+    <div class="side-label">规则</div>
+    <a class="side-item" href="#"><span class="ic i-filter "></span><span>业务规则</span></a>
+    <a class="side-item" href="#"><span class="ic i-shield "></span><span>权限</span></a>
+  </div>
+  <div class="side-group">
+    <div class="side-label">运行</div>
+    <a class="side-item" href="12-admin-audit.html"><span class="ic i-list "></span><span>审计</span></a>
+    <a class="side-item" href="#"><span class="ic i-check-circle "></span><span>评测</span></a>
+    <a class="side-item" href="#"><span class="ic i-msg "></span><span>反馈与改进</span></a>
+  </div>
+  <div class="side-group">
+    <div class="side-label">系统</div>
+    <a class="side-item" href="#"><span class="ic i-users "></span><span>账号与权限</span></a>
+    <a class="side-item" href="#"><span class="ic i-upload "></span><span>配置发布</span></a>
+    <a class="side-item" href="#"><span class="ic i-settings "></span><span>系统设置</span></a>
+  </div>
+  <div class="side-foot">配置只影响平台，不改业务数据。<br><a href="#">查看操作手册</a></div>
+</aside>
+<main class="console-main">
+<div class="console-page">
+  <div class="page-head">
+    <div>
+      <h1>指标口径</h1>
+      <p class="page-sub">随州供电业务系统 · 6 个指标 · 口径版本 v2026.1。秘书回答时会标注口径与来源系统。</p>
+    </div>
+    <div class="page-actions">
+      <button class="btn btn-secondary" type="button"><span class="ic i-refresh "></span> 从接入包扫描</button>
+      <button class="btn btn-primary" type="button"><span class="ic i-plus "></span> 新建指标</button>
+    </div>
+  </div>
+
+  <div class="filter-bar">
+    <input class="input" placeholder="搜指标名、编码或口径" aria-label="搜索指标">
+    <select class="select" aria-label="来源系统"><option>全部系统</option><option>随州供电业务系统</option><option>营销日报文件库（样例）</option></select>
+    <select class="select" aria-label="状态"><option>全部状态</option><option>生效</option><option>草稿</option></select>
+    <span class="spacer"></span>
+    <button class="btn btn-secondary btn-sm" type="button"><span class="ic i-filter "></span> 筛选</button>
+  </div>
+
+  <div class="detail-grid">
+    <section class="sheet">
+      <table class="table compact">
+        <thead>
+          <tr><th>指标</th><th>口径</th><th>版本</th><th>状态</th><th style="text-align:right">操作</th></tr>
+        </thead>
+        <tbody>
+          <tr class="selected">
+            <td><div class="t-main">工单数</div><div class="t-sub"><span class="mono">wo_count</span> · 随州供电业务系统</div></td>
+            <td class="mono" style="font-size:13px;white-space:nowrap">count(id)</td>
+            <td class="tnum">v2026.1</td>
+            <td><span class="status green"><span class="dot"></span>生效</span></td>
+            <td><div class="t-actions" style="justify-content:flex-end;flex-wrap:nowrap"><a href="#">编辑</a><a href="#">版本</a></div></td>
+          </tr>
+          <tr>
+            <td><div class="t-main">待处理工单数</div><div class="t-sub"><span class="mono">wo_pending</span> · 随州供电业务系统</div></td>
+            <td class="mono" style="font-size:13px;white-space:nowrap">count(id) where status = 待处理</td>
+            <td class="tnum">v2026.1</td>
+            <td><span class="status green"><span class="dot"></span>生效</span></td>
+            <td><div class="t-actions" style="justify-content:flex-end;flex-wrap:nowrap"><a href="#">编辑</a><a href="#">版本</a></div></td>
+          </tr>
+          <tr>
+            <td><div class="t-main">按时办结率</div><div class="t-sub"><span class="mono">wo_on_time</span> · 随州供电业务系统</div></td>
+            <td class="mono" style="font-size:13px;white-space:nowrap">按时办结数 / 办结数</td>
+            <td class="tnum">v2026.1</td>
+            <td><span class="status green"><span class="dot"></span>生效</span></td>
+            <td><div class="t-actions" style="justify-content:flex-end;flex-wrap:nowrap"><a href="#">编辑</a><a href="#">版本</a></div></td>
+          </tr>
+          <tr>
+            <td><div class="t-main">超期工单数</div><div class="t-sub"><span class="mono">wo_overdue</span> · 随州供电业务系统</div></td>
+            <td class="mono" style="font-size:13px;white-space:nowrap">count(id) where 已超期</td>
+            <td class="tnum">v2026.0</td>
+            <td><span class="status amber"><span class="dot"></span>草稿</span></td>
+            <td><div class="t-actions" style="justify-content:flex-end;flex-wrap:nowrap"><a href="#">编辑</a><a href="#">版本</a></div></td>
+          </tr>
+          <tr>
+            <td><div class="t-main">平均处理时长</div><div class="t-sub"><span class="mono">wo_avg_hours</span> · 随州供电业务系统</div></td>
+            <td class="mono" style="font-size:13px;white-space:nowrap">avg(处理时长)</td>
+            <td class="tnum">v2026.1</td>
+            <td><span class="status green"><span class="dot"></span>生效</span></td>
+            <td><div class="t-actions" style="justify-content:flex-end;flex-wrap:nowrap"><a href="#">编辑</a><a href="#">版本</a></div></td>
+          </tr>
+          <tr>
+            <td><div class="t-main">预算执行率</div><div class="t-sub"><span class="mono">budget_rate</span> · 营销日报文件库（样例）</div></td>
+            <td class="mono" style="font-size:13px;white-space:nowrap">已执行金额 / 预算金额</td>
+            <td class="tnum">v1.0</td>
+            <td><span class="status green"><span class="dot"></span>生效</span></td>
+            <td><div class="t-actions" style="justify-content:flex-end;flex-wrap:nowrap"><a href="#">编辑</a><a href="#">版本</a></div></td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="ledger-foot">
+        <span>口径改完先存草稿；发布后才用于问数。</span>
+        <a class="btn-link" href="#">查看全部版本 <span class="ic i-chev-r sm"></span></a>
+      </div>
+    </section>
+
+    <aside class="stack">
+      <section class="sheet">
+        <div class="detail-section">
+          <div class="row-flex" style="justify-content:space-between">
+            <h3 style="margin:0">口径详情</h3>
+            <span class="tag green"><span class="ic i-check "></span> 生效</span>
+          </div>
+          <dl class="kv mt-4" style="grid-template-columns:78px minmax(0,1fr)">
+            <dt>指标</dt><dd>工单数</dd>
+            <dt>编码</dt><dd class="mono">wo_count</dd>
+            <dt>公式</dt><dd class="mono" style="font-size:13.5px">count(id)</dd>
+            <dt>数据表</dt><dd class="mono" style="font-size:13.5px">t_power_ai_work_order</dd>
+            <dt>维度</dt><dd>站所、时间</dd>
+            <dt>单位</dt><dd>个</dd>
+            <dt>同义词</dt><dd>工单数量、报修工单</dd>
+            <dt>来源</dt><dd>随州供电业务系统</dd>
+          </dl>
+          <div class="callout pine mt-4"><span class="ic i-info "></span> 口径与源表一致；回答时展示口径编码、版本 v2026.1 和数据时间。</div>
+          <div class="cc-actions mt-4">
+            <button class="btn btn-secondary" type="button">查看验收问题</button>
+            <button class="btn btn-primary" type="button">编辑口径</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="sheet">
+        <div class="detail-section">
+          <h3>版本历史</h3>
+          <div class="related-row"><span class="k mono">v2026.1</span><span class="v">当前生效</span><span class="row-side">12-23 18:10</span></div>
+          <div class="related-row"><span class="k mono">v2026.0</span><span class="v">已归档</span><span class="row-side">11-10 09:30</span></div>
+          <div class="related-row"><span class="k mono">v2025.3</span><span class="v">已归档</span><span class="row-side">09-02 14:05</span></div>
+        </div>
+      </section>
+    </aside>
+  </div>
+</div>
+</main>
+</div>
+<span class="mock-badge">设计样稿 · 示例数据</span>
+<script src="../assets/mock.js"></script>
+</body>
+</html>

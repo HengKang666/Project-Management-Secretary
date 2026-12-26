@@ -291,6 +291,16 @@ def init_database(verbose: bool = True, structural: bool = True) -> dict:
         result["tables"] = "created"
         result["migrations"] = ensure_extra_columns()
 
+    # AI 办公平台（FND-01）：office schema 幂等建表 + 最小种子。
+    # 独立 schema，不依赖 structural 开关（structural=False 的启动路径也要保证就绪），失败不挡旧功能。
+    try:
+        from app.office import init as office_init
+
+        result["office"] = office_init.ensure()
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("office schema 初始化失败：%s", exc)
+        result["office"] = {"ok": False, "error": str(exc)[:200]}
+
     db = SessionLocal()
     try:
         result["admin_sync"] = seed_admin(db)

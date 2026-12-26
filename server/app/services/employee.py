@@ -1,7 +1,7 @@
 """统一用户表服务 —— dlj_data.t_employee 认证与本地投影同步。
 
-设计（2026-10-14 合并）
-----------------------
+设计（2026-10-14 合并，2026-12-10 改认证来源）
+--------------------------------------------
 **权威源在 MySQL**：`dlj_data.t_employee` 是唯一用户表（HR 系统维护，本系统只读）。
 **本地投影在 PG**：`app_user` 保留为投影表，解决两个问题：
 1. 存量数据兼容 —— document.owner_id / audit_log.user_id 等外键都指向 app_user.id；
@@ -9,11 +9,9 @@
 2. 权限体系复用 —— RBAC（role / permission / user_role）原样保留，
    投影行挂上角色后，全系统权限判定零改动。
 
-同步时机：每次登录时 upsert（员工信息以 HR 为准，本地不提供修改入口）。
-
-密码：t_employee.login_pwd 为 argon2id，但**原文不是裸密码** —— 对方系统先拼
-`password + "_" + employee_uid.upper() + "_" + employee_uid.lower()` 再 argon2，
-校验统一走 security.verify_employee_password（内部含该规则 + 裸明文兜底）。
+**密码不再由本系统校验（2026-12-10）**：登录改为服务端转调随州
+（`services/suizhou_auth.py`）。原先「password + '_' + uid.upper() + '_' + uid.lower()」
+再算 argon2 的那套规则已删除 —— 它只是随州那边的实现细节，在这里复制一份必然跟丢。
 本系统**不存也不改**员工密码。
 """
 
@@ -24,7 +22,6 @@ from dataclasses import dataclass
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.security import verify_employee_password
 from app.models import AppUser
 
 
@@ -33,10 +30,7 @@ class EmployeeInfo:
     """t_employee 行（只读视图）。"""
 
     employee_id: int
-    # 员工 UID（32 位 hex）。**密码校验必需**：对方系统的密码原文是
-    # `password + "_" + uid.upper() + "_" + uid.lower()`，
-    # 见 security.employee_password_raws。
-    employee_uid: str | None
+    employee_uid: str | None   # HR 侧的员工 UID，仅随州内部用于拼密码；本系统不参与校验
     login_name: str
     actual_name: str
     email: str | None
@@ -71,27 +65,6 @@ def fetch_employee(mysql_db: Session, login_name: str) -> EmployeeInfo | None:
         disabled=bool(row["disabled_flag"]),
         deleted=False,
     )
-
-
-def authenticate(mysql_db: Session, username: str, password: str) -> EmployeeInfo | None:
-    """员工登录认证。
-
-    :return: 认证成功返回员工信息；失败（用户不存在 / 密码错 / 已停用）统一返回 None，
-             由调用方返回同一报错，避免账号枚举。
-    """
-    emp = fetch_employee(mysql_db, username)
-    if emp is None or emp.disabled:
-        return None
-    from sqlalchemy import text
-
-    row = mysql_db.execute(
-        text("SELECT login_pwd FROM t_employee WHERE employee_id = :eid LIMIT 1"),
-        {"eid": emp.employee_id},
-    ).scalar_one_or_none()
-    if not row or not verify_employee_password(password, row, emp.employee_uid):
-        return None
-    return emp
-
 
 
 def sync_projection(pg_db: Session, emp: EmployeeInfo) -> AppUser:
@@ -129,6 +102,28 @@ def sync_projection(pg_db: Session, emp: EmployeeInfo) -> AppUser:
     # 1 → admin，0 → user。权限码集合见 app/core/rbac_config.py 常量矩阵。
     user.role = "admin" if emp.administrator_flag else "user"
 
+    pg_db.commit()
+    return user
+
+
+def project_login(pg_db: Session, login_name: str, display_name: str = "") -> AppUser:
+    """没有 HR 表时的投影兜底（骨架/离线现场）。
+
+    随州已经认过密码，人是谁由随州说了算；这里只保证 `app_user` 有对应行，
+    外键与审计日志才写得进去。**不建 admin**：管理员标记只认 HR 的
+    administrator_flag，不能因为「HR 库连不上」就把人升成管理员。
+    """
+    user = pg_db.execute(
+        select(AppUser).where(AppUser.username == login_name)
+    ).scalar_one_or_none()
+    if user is None:
+        user = AppUser(username=login_name, display_name=display_name or login_name,
+                       status="active", role="user")
+        pg_db.add(user)
+        pg_db.flush()
+    elif display_name and not user.display_name:
+        user.display_name = display_name
+        pg_db.flush()
     pg_db.commit()
     return user
 

@@ -1,4 +1,4 @@
-"""数据库引擎、会话与声明式基类。
+﻿"""数据库引擎、会话与声明式基类。
 
 双数据库布局（2026-10-14 合并后）：
 - **PostgreSQL**（知识库内容库）：文档 / 切片 / 向量 / RBAC / 审计，SQLAlchemy ORM 管理
@@ -108,7 +108,7 @@ MYSQL_POOL_RECYCLE_SECONDS = 300
 
 def _mysql_url(db_name: str) -> str:
     # ⚠️ 用户名/密码必须 URL 编码：密码含 @ : / 等字符时
-    #    （如 8FcXqrhYM@）会破坏 URL 结构，报
+    #    （如 abc@def）会破坏 URL 结构，报
     #    "Can't connect to MySQL server on '@<host>'" 这类莫名错误。
     from urllib.parse import quote_plus
 
@@ -232,6 +232,79 @@ class WFBase(DeclarativeBase):
 def get_db_wf() -> Generator[Session, None, None]:
     """FastAPI 依赖：预警库会话。"""
     db = SessionLocalWF()
+    try:
+        yield db
+    finally:
+        db.close()
+
+
+# ══════════════════════════════════════════════════════════════
+#  待办库（任务与收件箱，独立 PG 库 ad_todo）
+#  2026-12-08：任务是我们自己的状态，业务库 dlj_data 只读，所以另起一库
+# ══════════════════════════════════════════════════════════════
+
+def _todo_database_url() -> str:
+    import os
+
+    from sqlalchemy.engine import make_url
+
+    env = os.getenv('TODO_DATABASE_URL')
+    if env:
+        return env
+    return make_url(settings.database_url).set(database='ad_todo').render_as_string(hide_password=False)
+
+
+todo_engine = _make_engine(_todo_database_url(), pool_size=5, max_overflow=10)
+
+SessionLocalTodo = sessionmaker(
+    bind=todo_engine,
+    autoflush=False,
+    autocommit=False,
+    expire_on_commit=False,
+)
+
+
+class TodoBase(DeclarativeBase):
+    """待办库的 ORM 基类：只装 todo_* 表。"""
+
+
+def get_db_todo() -> Generator[Session, None, None]:
+    """FastAPI 依赖：待办库会话。"""
+    db = SessionLocalTodo()
+    try:
+        yield db
+    finally:
+        db.close()
+
+
+# ══════════════════════════════════════════════════════════════
+#  聊天库（会话与成员，主库里的 ad_chat schema）
+#  2026-12-10：聊天是自己的状态，跟知识库表分 schema，不串表
+# ══════════════════════════════════════════════════════════════
+
+def _chat_database_url() -> str:
+    import os
+
+    return os.getenv('CHAT_DATABASE_URL') or settings.database_url
+
+
+chat_engine = _make_engine(_chat_database_url(), pool_size=5, max_overflow=10)
+
+SessionLocalChat = sessionmaker(
+    bind=chat_engine,
+    autoflush=False,
+    autocommit=False,
+    expire_on_commit=False,
+)
+
+
+class ChatBase(DeclarativeBase):
+    """聊天库的 ORM 基类：只装 chat_* 表（schema ad_chat）。"""
+
+
+def get_db_chat() -> Generator[Session, None, None]:
+    """FastAPI 依赖：聊天库会话。"""
+    db = SessionLocalChat()
     try:
         yield db
     finally:

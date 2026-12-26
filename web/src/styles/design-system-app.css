@@ -1,0 +1,370 @@
+/* ============================================================
+   UI-01a · 二轮设计底座落地（AppShell / 首页 / 字体落地）
+   设计规范来自 docs/08-设计/assets/app.css（已原样落到 design-system.css）。
+   这里只补：自托管衬线展示字、AppShell 布局、首页输入入口/台账的少量适配，
+   以及旧 .office-* 测试钩子的外观纠正。不改上面的 token / 组件类。
+   ============================================================ */
+
+@font-face {
+  font-family: 'Noto Serif SC';
+  src: url('../assets/fonts/NotoSerifSC-SemiBold.subset.woff2') format('woff2');
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* ---------- AppShell：一套顶栏 + 聚焦 / 控制台两种模式 ---------- */
+.app-shell {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+}
+
+.app-body {
+  flex: 1 1 auto;
+  display: flex;
+  min-height: 0;
+}
+
+.app-body.fill {
+  flex: 0 0 auto;
+  height: calc(100vh - var(--topbar-h));
+  overflow: hidden;
+}
+
+.focus-main,
+.console-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+}
+
+.focus-main.fill {
+  height: 100%;
+  overflow: hidden;
+}
+
+/* 旧会话页 .wb 是 100vh；在壳里占满顶栏以下 */
+.app-body.fill .wb {
+  height: 100%;
+}
+
+/* 旧管理页沿用 MainLayout 的 16px 内边距量级；新控制台页面后续用 .console-page */
+.console-content {
+  padding: 18px 24px 40px;
+}
+
+@media (max-width: 1024px) {
+  .console-content {
+    padding: 16px 20px 36px;
+  }
+}
+
+.nav-toggle {
+  display: none;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  place-items: center;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+
+.nav-toggle:hover {
+  background: #eef3ef;
+  color: var(--ink);
+}
+
+.nav-toggle .anticon {
+  font-size: 20px;
+}
+
+@media (max-width: 1024px) {
+  .nav-toggle {
+    display: inline-grid;
+  }
+}
+
+/* ---------- 旧 .office-* 钩子（fnd02/ui-menu/ui03a/ui04 等沿用） ---------- */
+.brand.office-brand:hover {
+  color: var(--ink);
+}
+
+.dateline .anticon {
+  font-size: 15px;
+}
+
+.empty-mark .anticon {
+  font-size: 34px;
+}
+
+.callout .anticon {
+  flex: none;
+  margin-top: 2px;
+  font-size: 16px;
+}
+
+.nav a.office-home-link,
+.nav a.office-secretary-link,
+.nav a.office-workbench-link {
+  margin-left: 0;
+}
+
+.nav a.office-home-link:hover,
+.nav a.office-secretary-link:hover,
+.nav a.office-workbench-link:hover {
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.nav a.office-home-link.active,
+.nav a.office-secretary-link.active,
+.nav a.office-workbench-link.active,
+.nav a.office-home-link.active:hover,
+.nav a.office-secretary-link.active:hover,
+.nav a.office-workbench-link.active:hover {
+  color: var(--primary-ink);
+}
+
+.bell.office-remind {
+  color: var(--ink-2);
+}
+
+.bell.office-remind:hover {
+  background: #eef3ef;
+  color: var(--ink);
+}
+
+.bell.office-remind .anticon {
+  font-size: 21px;
+}
+
+.user-chip.office-user {
+  max-width: 220px;
+}
+
+.user-chip.office-user .name {
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.user-chip .anticon {
+  font-size: 13px;
+  color: var(--ink-3);
+}
+
+/* 旧管理页入口较多：设计稿的 overflow:hidden 装不下，改为侧栏内滚动 */
+.sidebar {
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.sidebar .side-item .anticon {
+  font-size: 18px;
+  color: var(--ink-3);
+}
+
+.sidebar .side-item.active .anticon {
+  color: var(--primary);
+}
+
+.nav-drawer .sidebar {
+  display: block;
+  position: static;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+  padding: 4px 0 20px;
+  border-right: 0;
+  background: transparent;
+}
+
+/* ---------- 首页 ---------- */
+.page.home.office-home {
+  display: block;
+  justify-content: normal;
+  min-height: 0;
+  padding: 46px 32px 64px;
+}
+
+@media (max-width: 1024px) {
+  .page.home.office-home {
+    padding: 28px 20px 48px;
+  }
+}
+
+.home .home-head {
+  margin-bottom: 30px;
+}
+
+.home .entry {
+  cursor: text;
+}
+
+.entry-input {
+  align-items: flex-start;
+}
+
+.entry-input textarea {
+  flex: 1;
+  width: 100%;
+  min-height: 34px;
+  max-height: 132px;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  resize: none;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 18px;
+  line-height: 1.6;
+  overflow-y: auto;
+  field-sizing: content;
+}
+
+.entry-input textarea::placeholder {
+  color: var(--ink-3);
+}
+
+.entry-input textarea:focus-visible {
+  outline: none;
+}
+
+.entry-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.entry-file {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  height: 34px;
+  padding: 0 6px 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink-2);
+  font-size: 13px;
+}
+
+.entry-file .name {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.entry-file .size {
+  color: var(--ink-3);
+}
+
+.entry-file button {
+  width: 24px;
+  height: 24px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--ink-3);
+  cursor: pointer;
+}
+
+.entry-file button:hover {
+  background: var(--primary-soft);
+  color: var(--primary-ink);
+}
+
+.entry-file button .anticon {
+  font-size: 12px;
+}
+
+.entry-foot .icon-btn {
+  border: 0;
+  background: transparent;
+}
+
+.entry-foot .icon-btn:hover {
+  background: #eef3ef;
+  color: var(--ink);
+}
+
+.entry-foot .icon-btn .anticon {
+  font-size: 19px;
+}
+
+.entry-foot .icon-btn:disabled,
+.entry .send-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.entry .send-btn .anticon {
+  font-size: 20px;
+}
+
+.entry-note .anticon {
+  font-size: 14px;
+}
+
+.todo-head .btn-link .anticon {
+  font-size: 14px;
+}
+
+/* 今日待办台账 */
+.home-todo .ledger-row {
+  color: inherit;
+}
+
+.home-todo .ledger-row:hover {
+  color: inherit;
+}
+
+.home-todo .ledger-ico .anticon {
+  font-size: 18px;
+}
+
+.home-todo .ledger-row .chev {
+  font-size: 16px;
+  color: var(--ink-4);
+}
+
+.home-todo .ledger .empty {
+  padding: 36px 24px;
+}
+
+.home-todo .ledger-skeleton {
+  padding: 22px 24px;
+}
+
+.home-todo .ledger-error {
+  margin: 16px;
+}
+
+.home-todo .callout .retry {
+  flex: none;
+  margin-left: auto;
+}
+
+.home-todo .ledger-refresh-err {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 22px;
+  border-top: 1px solid var(--line-soft);
+  color: var(--cinnabar-ink);
+  font-size: 13.5px;
+}

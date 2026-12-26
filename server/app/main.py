@@ -60,6 +60,56 @@ async def lifespan(app: FastAPI):
                 type(exc).__name__,
                 exc,
             )
+        # AI 办公平台（FND-01）：office schema 幂等建表 + 最小种子（失败不挡旧功能）
+        try:
+            from app.office import init as office_init
+
+            _office_state = office_init.ensure()
+            logger.info(
+                "办公平台 office schema | ok=%s | applied=%s | seeded=%s | failed=%s",
+                _office_state.get("ok"), _office_state.get("applied"),
+                _office_state.get("seeded"), _office_state.get("failed"),
+            )
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("办公平台 office schema 初始化失败（不影响旧功能）：%s", exc)
+        # N-02：通知域表（office.notification / notification_batch）幂等建表
+        try:
+            from app.office import notifications as office_notifications
+
+            office_notifications.ensure()
+            logger.info("办公平台通知表 | office.notification / notification_batch 已就绪")
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("办公平台通知表初始化失败（不影响旧功能）：%s", exc)
+        # CTX-02：长会话摘要表（office.conversation_summary）幂等建表
+        try:
+            from app.office import conversation_context as office_conversation
+
+            office_conversation.ensure()
+            logger.info("办公平台会话摘要表 | office.conversation_summary 已就绪")
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("办公平台会话摘要表初始化失败（不影响旧功能）：%s", exc)
+        # ACT-01：内置工具幂等 seed + 从 office.tool_def 加载启用工具（失败不挡启动）
+        try:
+            from app.office import tools as office_tools
+
+            _seed_state = office_tools.seed_builtin_tools()
+            _load_state = office_tools.load_published()
+            logger.info(
+                "办公平台工具登记 | seed_ok=%s inserted=%s policies=%s | load_ok=%s loaded=%s removed=%s",
+                _seed_state.get("ok"), _seed_state.get("inserted"),
+                _seed_state.get("policies"), _load_state.get("ok"),
+                _load_state.get("loaded"), _load_state.get("removed"),
+            )
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("办公平台工具登记初始化失败（不影响旧功能）：%s", exc)
+        # RUN-01：指令路由默认种子（幂等；不覆盖管理员改动）
+        try:
+            from app.office import intent as office_intent
+
+            _intent_added = office_intent.ensure_default_rules()
+            logger.info("办公平台意图路由 | default_rules_added=%s", _intent_added)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("办公平台意图路由初始化失败（不影响旧功能）：%s", exc)
 
     bundle = None
     try:
@@ -122,13 +172,56 @@ async def lifespan(app: FastAPI):
     except Exception as exc:  # noqa: BLE001
         logger.warning("工作流触发器启动失败（不影响服务）：%s", exc)
 
+    # 聊天任务（W78）：逾期在原群问一句，每 10 分钟一次。
+    _chat_jobs = {"on": False}
+    try:
+        if site.ok() and (os.environ.get("SITE_JOBS") or "1").strip() not in (
+                "0", "false", "no"):
+            from app.chat import jobs as chat_jobs
+
+            chat_jobs.start()
+            _chat_jobs["on"] = True
+            logger.info("聊天逾期提醒 | 每 10 分钟一次")
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("聊天逾期提醒启动失败（不影响服务）：%s", exc)
+
+    # 会话记忆清理（T6）：每天 03:10 把 90 天前的会话原文压成摘要再删，摘要长期保留。
+    _retention = {"on": False}
+    try:
+        if site.ok() and (os.environ.get("SITE_JOBS") or "1").strip() not in (
+                "0", "false", "no"):
+            from app.agent import retention
+
+            _retention = retention.register()
+            _retention["on"] = True
+            logger.info("会话记忆清理 | 每天 %02d:%02d | dry-run 用 "
+                        "app.agent.retention --dry-run",
+                        retention.SCHEDULE_HOUR, retention.SCHEDULE_MINUTE)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("会话记忆清理注册失败（不影响服务）：%s", exc)
+
     logger.info("API 文档： http://127.0.0.1:8200/docs")
+
     yield
     if _sch["on"]:
         try:
             from app.wf import sched as _wftrig
 
             _wftrig.stop()
+        except Exception:  # noqa: BLE001
+            pass
+    if _chat_jobs["on"]:
+        try:
+            from app.chat import jobs as chat_jobs
+
+            chat_jobs.stop()
+        except Exception:  # noqa: BLE001
+            pass
+    if _retention["on"]:
+        try:
+            from app.agent import retention
+
+            retention.stop()
         except Exception:  # noqa: BLE001
             pass
     logger.info("服务已停止")
@@ -208,6 +301,11 @@ async def http_exception_handler(request: Request, exc: HTTPException):
         # 逐条问题（哪一段、哪个槽位、怎么改）：接口文档承诺了 detail.errors，别在这里丢掉
         if "errors" in detail:
             payload["errors"] = detail["errors"]
+        # QA-FIX-03：保留调用方附加的结构化字段（如 WRITE_BLOCKED_BY_RULE 的
+        # rule_blocked/rule_findings/basis、权限码 function_code），不要在这里丢掉
+        for k, v in detail.items():
+            if k not in ("code", "message", "detail", "required", "errors"):
+                payload[k] = v
     else:
         payload = {"code": f"HTTP_{exc.status_code}", "message": str(detail), "detail": None}
 
@@ -286,6 +384,38 @@ from app.api.v1 import internal as internal_api  # noqa: E402
 app.include_router(alerts_api.router, prefix="/api")
 app.include_router(internal_api.router, prefix="/api")
 
+# 聊天工作台（2026-12-10）：/api/chat/*，聊天库 schema ad_chat
+from app.chat import api as chat_api  # noqa: E402
+from app.chat import memory_api as chat_memory_api  # noqa: E402
+from app.chat import ws as chat_ws  # noqa: E402
+
+app.include_router(chat_api.router, prefix="/api")
+app.include_router(chat_memory_api.router, prefix="/api")
+app.include_router(chat_ws.router)
+
+# 业务动作注册表（T13）：/api/actions/*，白名单 + 统一执行器
+from app.actions import api as actions_api  # noqa: E402
+from app.actions import audit_api as actions_audit_api  # noqa: E402
+
+app.include_router(actions_api.router, prefix="/api")
+# T18 审计与对账视图：/api/actions/audit、/unreconciled、/alerts
+app.include_router(actions_audit_api.router, prefix="/api")
+
+# AI 办公平台（FND-01）：/api/office/*（聚合入口建好一次；后续票只填子路由）
+from app.office import api as office_api  # noqa: E402
+from app.office import admin_api as office_admin_api  # noqa: E402
+
+app.include_router(office_api.router, prefix="/api")
+app.include_router(office_admin_api.router, prefix="/api")
+
+# MCP-02：平台侧 MCP Host 管理接口（/api/office/admin/mcp/*）
+from app.mcp_host import api as mcp_host_api  # noqa: E402
+app.include_router(mcp_host_api.router, prefix="/api")
+
+# AGENT-01：首页 AI 助手（/api/office/assistant/*，随州 MCP 只读工具循环）
+from app.assistant import api as assistant_api  # noqa: E402
+app.include_router(assistant_api.router, prefix="/api")
+
 
 @app.get("/api", tags=["系统"], summary="服务信息")
 def root():
@@ -312,6 +442,11 @@ def unified_health():
         wf_h = _wftrig.status()
     except Exception as exc:  # noqa: BLE001
         wf_h = {"ok": False, "error": str(exc)[:200]}
+    try:
+        from app.office import init as office_init
+        office_h = office_init.health()
+    except Exception as exc:  # noqa: BLE001
+        office_h = {"ok": False, "error": f"{type(exc).__name__}: {str(exc)[:200]}"}
     return {
         "status": "ok",
         "app": settings.app_name,
@@ -319,6 +454,7 @@ def unified_health():
         "employee_source": {"ok": my_ok, "detail": my_detail},
         "agent": agent_h,
         "workflow": wf_h,
+        "office": office_h,
     }
 
 

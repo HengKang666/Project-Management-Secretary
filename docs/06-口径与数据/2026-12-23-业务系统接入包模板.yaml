@@ -1,0 +1,217 @@
+# ============================================================================
+# AI 办公平台 · 标准业务系统接入包模板（v1）
+# 使用：复制本文件为「接入包.yaml」按注释填写；上传到 业务系统 → 接入新系统。
+# 规范：docs/03-设计/specs/2026-12-23-AI办公平台-业务系统接入包规范.md
+# 注意：
+#   1) 本文件只写凭证引用名 credential_ref，绝不写密码/令牌明文；
+#      真实凭证在上传/编辑页的「凭证」里填一次，平台加密保存、不回显。
+#   2) 数据库连接必须 readonly: true；扫描/导入只读，不执行写接口。
+#   3) 指标公式只允许聚合表达式（sum/count/avg/min/max + 四则等），字段必须在表里。
+#   4) 不确定的段落可整段删除（metrics/cases/rules/permissions/docs 均可为空）。
+# ============================================================================
+
+# 规范版本：当前固定为 1
+package_version: 1
+
+# ----------------------------------------------------------------------------
+# 一、业务系统（平台内唯一）
+# ----------------------------------------------------------------------------
+system:
+  code: mybiz                 # 必填。小写字母开头，2~64 位，仅小写字母/数字/_/-；全平台唯一
+  name: 我的业务系统           # 必填。中文名
+  owner: zhangsan             # 负责人登录名（用于确认/审计）
+  description: 一句话说明这个系统管什么
+  env: prod                   # 可选：prod / test / demo
+
+# ----------------------------------------------------------------------------
+# 二、连接（至少一条；接口与数据库分别登记）
+# ----------------------------------------------------------------------------
+connections:
+  # 接口连接：http
+  - key: api
+    type: http
+    base_url: http://127.0.0.1:11999      # 业务系统地址（内网即可）
+    test_path: /health                    # 连通测试路径；缺省用 openapi_path 或 /
+    openapi_path: /v3/api-docs            # 可选：读接口结构
+    auth:
+      mode: bearer                        # none / bearer / header / user_sso
+      header: Authorization               # header 模式可用；bearer 缺省 Authorization
+      scheme: Bearer                      # 令牌前缀；header 模式可留空
+      # provider: suizhou                 # user_sso 时填；沿用当前登录用户的业务令牌
+    credential_ref: MYBIZ_API_TOKEN       # bearer/header 必填；对应上传页凭证里的 key
+    timeout_s: 10
+
+  # 数据库连接：mysql 或 postgres；只读
+  - key: db
+    type: mysql                           # mysql 或 postgres
+    host: 127.0.0.1
+    port: 3306
+    database: mybiz_db                    # mysql 必填；postgres 可用 schema
+    schema: mybiz_db                      # postgres 缺省 public
+    readonly: true                        # 必须 true（false 会被校验拒绝）
+    credential_ref: MYBIZ_DB_RO           # 对应上传页凭证里的 key（值可填 DSN 或 {user,password}）
+
+# ----------------------------------------------------------------------------
+# 三、接口登记（读/写）
+#   - read 接口供事项/问数读取；write 接口供事项提交，扫描/导入不会调用它们。
+#   - 未登记的接口/路径不会被平台调用。
+# ----------------------------------------------------------------------------
+apis:
+  - key: item.get                         # 唯一；字母数字开头，可含 ._-，≤96
+    name: 查询事项
+    method: POST                          # GET/POST/PUT/PATCH/DELETE
+    path: /api/item/get                   # 以 / 开头的相对路径（不含 .. 与协议）
+    mode: read                            # read / write
+    connection: api
+    object: item                          # 对应业务对象类型（可选）
+    input:                                # 可选：入参结构（示例）
+      type: object
+      properties:
+        id: {type: integer}
+    output:                               # 可选：出参结构（示例）
+      type: object
+      properties:
+        id: {type: integer}
+        status: {type: string}
+    timeout: 10
+
+  - key: item.update
+    name: 修改事项状态
+    method: POST
+    path: /api/item/update
+    mode: write                           # 写接口：必须 confirm: true
+    connection: api
+    object: item
+    risk: L2                              # L0~L3；写缺省 L2
+    confirm: true                         # 必须由本人确认后才提交
+    permission: ''                        # 可选：业务权限标识
+    # input / output 同 read 示例
+
+# ----------------------------------------------------------------------------
+# 四、数据库表/视图（扫描会读 information_schema 并生成字段/对象映射草案）
+# ----------------------------------------------------------------------------
+tables:
+  - name: t_item                          # 表或视图名（合法标识符）；连接库里要存在
+    connection: db
+    schema: ''                            # 可选；覆盖连接默认 schema
+    object: item                          # 业务对象类型；主键字段会标 mapped_object_type=item
+    time_field: create_time               # 默认时间字段；指标可覆盖
+    description: 事项表
+    org_fields:                           # 组织范围字段（用于按所/县过滤）
+      station: power_station_id           # 所级 → org_field
+      county: county_company_id           # 县级 → unit_field
+    dataset_code: ''                      # 可选；留空自动生成 <system_code>__<表名>
+
+# ----------------------------------------------------------------------------
+# 五、指标口径（导入后即可问数）
+#   - code 包内唯一，平台编码为 <system.code>.<code>
+#   - formula 必须是聚合表达式；字段必须在上面的表字段白名单内
+# ----------------------------------------------------------------------------
+metrics:
+  - code: item_count
+    name: 事项数量
+    formula: count(id)
+    table: t_item
+    dimensions: [power_station_id, county_company_id, work_status]   # dimension/key/time 字段
+    time_field: year                      # 支持 period=YYYY；留空则不用时间过滤
+    filters: []                           # 可选：[{field: deleted_flag, op: "=", value: 0}]
+    unit: 件
+    synonyms: [事项数, 工单数]              # 可选：归一同义说法
+    owner: zhangsan
+    definition: 统计周期内事项数量
+
+  - code: item_amount
+    name: 事项金额合计
+    formula: sum(amount)
+    table: t_item
+    dimensions: [power_station_id, county_company_id]
+    time_field: year
+    unit: 元
+    owner: zhangsan
+
+# ----------------------------------------------------------------------------
+# 六、事项定义（事项引擎按这些配置办理；最终落 case_def 由 CASE-01 服务负责）
+#   - read / write 必须是上面 apis 里的 key；write 必须登记为写接口
+#   - slots 是缺项时秘书要追问的问题；confirm 是确认单展示内容
+# ----------------------------------------------------------------------------
+cases:
+  - code: item.update
+    name: 修改事项状态
+    description: 把一条事项改成指定状态
+    examples:
+      - 把事项 1 的状态改成已处理
+    slots:
+      item_id: {ask: 是哪一条事项？, type: integer, required: true}
+      target: {ask: 改成什么状态？, type: string, required: true, enum: ["3", "7"]}
+      reason: {ask: 变更原因是什么？, type: string, required: true}
+    read: [item.get]                      # 先读现状的接口
+    knowledge: []                         # 查哪些知识/流程（后续按知识库条目补充）
+    validate: []                          # 校验规则（规则码/表达式，由事项引擎解释）
+    write: item.update                    # 提交用哪个写接口
+    confirm:
+      title: 确认修改事项状态
+      fields: [item_id, target, reason]
+    follow_up:
+      notify: [zhangsan]                  # 提交后通知谁
+      status_api: item.get                # 用哪个读接口跟进状态
+    owner: zhangsan
+
+# ----------------------------------------------------------------------------
+# 七、规则（可选；导入后即生效）
+#   condition：all/any/not + 叶子 {field, op, value} 或 {ref: "metric:指标编码", op, value}
+#   op：= != <> > >= < <= in not_in between is_null
+# ----------------------------------------------------------------------------
+rules:
+  - code: item_amount_positive
+    name: 事项金额必须大于 0
+    kind: prescreen                       # prescreen / alert / quality
+    condition:
+      all:
+        - {field: amount, op: ">", value: 0}
+    threshold: {}
+    severity: warn                        # info / warn / critical
+    message: 事项金额异常
+    suggestion: 核对该事项金额
+    basis_clause: ''
+    trigger: {}                           # alert 用：mode/metric_params/dataset_code/schedule 等
+    owner: zhangsan
+
+# ----------------------------------------------------------------------------
+# 八、权限（可选；导入会 upsert 功能码并重建对应数据策略）
+# ----------------------------------------------------------------------------
+permissions:
+  functions:
+    - {role: user, function: office.module.data_query, allowed: true}
+  data_policies:
+    - subject_type: role                  # all / role / user / org
+      subject_value: admin
+      table: t_item                       # 或 dataset_code
+      scope_kind: all                     # all/self/dept/dept_tree/org/org_tree/unit/custom
+      field_masks: {}                     # 例：{phone: mask_middle}
+      row_limit: 2000
+      enabled: true
+
+# ----------------------------------------------------------------------------
+# 九、验收问题（发布前试跑对账用）
+#   expected 可留空（{}）→ 平台标 pending，管理员补齐后再试跑；不自动猜数。
+# ----------------------------------------------------------------------------
+acceptance_questions:
+  - scope: metric                         # metric / dataset / rule / tool
+    ref: item_count                       # 指标 code / 表名或 dataset_code / 规则 code
+    question: 2026 年事项数量是多少？
+    expected:
+      query: {period: "2026"}
+      expect: {value: 2}                  # 真实期望值（待业务核对后填）
+  - scope: metric
+    ref: item_amount
+    question: 2026 年事项金额合计是多少？
+    expected: {}                          # 待管理员填写期望值
+
+# ----------------------------------------------------------------------------
+# 十、文档清单（可选；本票只登记，不自动入库知识库）
+# ----------------------------------------------------------------------------
+docs:
+  - name: 事项流转说明
+    path: docs/item-flow.md
+    kind: process                         # process / rule / faq / ...
+    description: 事项状态流转规定

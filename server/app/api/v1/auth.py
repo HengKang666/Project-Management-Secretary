@@ -25,54 +25,96 @@ from app.schemas.auth import (
     UserBrief,
 )
 from app.schemas.common import OkResponse
-from app.services import audit, employee
+from app.services import audit, employee, suizhou_auth
 
 router = APIRouter(prefix="/auth", tags=["认证"])
 
 
-@router.post("/login", response_model=LoginResponse, summary="登录（统一员工账号）")
+@router.post("/login", response_model=LoginResponse, summary="登录（随州判密码，本系统签票）")
 def login(
     payload: LoginRequest,
     request: Request,
     db: Session = Depends(get_db),
     mysql_db: Session = Depends(get_mysql_db),
 ):
-    # ① 当前现场库 base 片的口令（FR-LOGIN-001）：管理员在「现场配置」页种出来的账号走这条。
-    #    只要这一行有非空口令哈希就认 —— 不再看 LOCAL_LOGIN_ENABLED（那是骨架期的临时开关）。
+    """登录（2026-12-10 起改为**服务端转调随州**）。
+
+    为什么不在本地校验密码：员工密码的权威在随州（Spring + sa-token），本地再算一套
+    「工号拼密码」的 argon2 必然跟丢；本系统也不需要知道密码。流程：
+        随州 POST /api/login/withoutCaptcha → 拿到 loginName
+        → 查 t_employee 同步 app_user 投影（HR 不可达时用投影兜底）
+        → 签本平台 JWT
+    本地账号模式（骨架/离线现场）只在显式打开 `LOCAL_LOGIN_ENABLED` 时保留，
+    且只认 `app_user.password_hash`；两者都没有配置时返回 503，不悄悄退回本地校验。
+    """
     from app.core.security import verify_password
 
-    user_local = None
-    row = db.execute(select(AppUser).where(AppUser.username == payload.username)).scalar_one_or_none()
-    if row is not None and (row.password_hash or "").strip() \
-            and verify_password(payload.password, row.password_hash):
-        user_local = row
+    login_name = (payload.username or "").strip()
+    via = "suizhou"
 
-    # ② 业务库员工表（argon2id；用户不存在/密码错/已停用统一报错，防账号枚举）
-    emp = None
-    if user_local is None:
+    if (settings.suizhou_base_url or "").strip():
         try:
-            emp = employee.authenticate(mysql_db, payload.username, payload.password)
-        except Exception:  # noqa: BLE001 - 骨架/离线部署里没有我们的 HR 库，连不上不该 500
-            emp = None
+            info = suizhou_auth.login(login_name, payload.password)
+        except suizhou_auth.SuizhouAuthError as exc:
+            audit.log_action(
+                db, actor=None, action=audit.AuditAction.LOGIN_FAILED,
+                resource_type="user", detail={"username": login_name, "via": via,
+                                              "reason": exc.code},
+                result="failed", request=request, commit=True,
+            )
+            raise HTTPException(status_code=exc.status,
+                                detail={"code": exc.code, "message": exc.message}) from exc
+        login_name = info["login_name"]
+        # W100：把随州 sa-token 按用户存下来，聊天附件上传要用它（否则上传永远 30007）
+        if (info.get("token") or "").strip():
+            try:
+                from app.chat import suizhou_token
 
-    if emp is None and user_local is None:
-        audit.log_action(
-            db,
-            actor=None,
-            action=audit.AuditAction.LOGIN_FAILED,
-            resource_type="user",
-            detail={"username": payload.username},
-            result="failed",
-            request=request,
-            commit=True,
-        )
+                suizhou_token.save(login_name, info["token"])
+            except Exception:  # noqa: BLE001 - 存登录态失败不影响登录本身
+                pass
+    elif settings.local_login_enabled:
+        via = "local"
+        user_local = db.execute(
+            select(AppUser).where(AppUser.username == login_name)).scalar_one_or_none()
+        if user_local is None or not (user_local.password_hash or "").strip() \
+                or not verify_password(payload.password, user_local.password_hash):
+            audit.log_action(
+                db, actor=None, action=audit.AuditAction.LOGIN_FAILED,
+                resource_type="user", detail={"username": login_name, "via": via},
+                result="failed", request=request, commit=True,
+            )
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail={"code": "BAD_CREDENTIALS", "message": "用户名或密码错误"},
+            )
+    else:
         raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail={"code": "BAD_CREDENTIALS", "message": "用户名或密码错误"},
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={"code": "AUTH_NOT_CONFIGURED",
+                    "message": "未配置登录来源：请填 SUIZHOU_BASE_URL，或显式打开 LOCAL_LOGIN_ENABLED"},
         )
 
-    # ② 同步投影 + 角色对齐（administrator_flag=1 → admin，否则 user）
-    user = employee.sync_projection(db, emp) if emp is not None else user_local
+    if via == "local":
+        user = user_local
+    else:
+        # ① 随州已认过人，这里只补投影与角色。
+        emp = None
+        try:
+            emp = employee.fetch_employee(mysql_db, login_name)
+        except Exception:  # noqa: BLE001 - 业务库不可达不该 500；随州已经认过密码
+            emp = None
+        if emp is not None and not emp.disabled:
+            user = employee.sync_projection(db, emp)
+        else:
+            # 没有 HR 行（骨架/离线现场）：建投影行。**不给 admin** —— 管理员只认 HR 标记。
+            user = employee.project_login(db, login_name)
+
+    if (user.status or "active") != "active":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={"code": "ACCOUNT_DISABLED", "message": "账号已停用"},
+        )
 
     # 角色与权限码：按 app_user.role 取常量矩阵（2026-10-15 RBAC 收敛，去 4 张表）
     from app.core.rbac_config import permissions_for
@@ -85,6 +127,7 @@ def login(
         action=audit.AuditAction.LOGIN,
         resource_type="user",
         resource_id=user.id,
+        detail={"via": via},
         request=request,
         commit=True,
     )

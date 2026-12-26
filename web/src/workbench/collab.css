@@ -1,0 +1,1209 @@
+/* UI-05 · 协作页清墨化。
+ * 仅作用在 .wb.collab（Workbench 的 collab tab）；旧深链 branch 的 .wb 不套这些覆盖，
+ * 以免影响 ?conv&msg&task&draft 旧会话/旧任务的 DOM 与测试钩子。
+ */
+
+.wb.collab {
+  position: relative;
+  height: 100%;
+  width: 100%;
+  background: var(--surface);
+  color: var(--ink);
+  font-family: var(--font-sans);
+}
+
+.wb.collab *,
+.wb.collab *::before,
+.wb.collab *::after {
+  box-sizing: border-box;
+}
+
+.wb.collab .wb-col {
+  background: var(--surface);
+}
+
+.wb.collab .wb-list {
+  flex: 0 0 336px;
+  width: 336px;
+  background: var(--surface-2);
+  border-right: 1px solid var(--line);
+}
+
+.wb.collab .wb-main {
+  flex: 1;
+  min-width: 0;
+  background: var(--surface);
+  border-right: 0;
+}
+
+.wb.collab .wb-side {
+  flex: 0 0 320px;
+  width: 320px;
+  background: #f8faf8;
+  border-left: 1px solid var(--line);
+}
+
+/* 头部 */
+.wb.collab .wb-head {
+  flex: 0 0 64px;
+  height: 64px;
+  padding: 0 20px;
+  gap: 10px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+
+.wb.collab .wb-list > .wb-head {
+  flex: 0 0 56px;
+  height: 56px;
+  padding: 0 16px;
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.wb.collab .wb-title {
+  font-family: var(--font-serif);
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--ink);
+  letter-spacing: 0.02em;
+}
+
+.wb.collab .wb-head-note {
+  font-size: 13px;
+  color: var(--ink-3);
+}
+
+.wb.collab .wb-head-action {
+  font-size: 13px;
+  color: var(--primary);
+}
+
+.wb.collab .wb-dot.ok {
+  background: var(--green);
+}
+.wb.collab .wb-dot.warn {
+  background: var(--amber);
+}
+.wb.collab .wb-dot.bad {
+  background: var(--cinnabar);
+}
+
+.wb.collab .wb-chat-head {
+  height: 64px;
+  padding: 0 28px;
+  gap: 12px;
+}
+
+.wb.collab .wb-chat-head > div {
+  min-width: 0;
+}
+
+.wb.collab .wb-chat-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--ink);
+}
+
+.wb.collab .wb-chat-head::after {
+  content: '消息只在这个同事会话内可见';
+  margin-left: 4px;
+  font-size: 13px;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+
+.wb.collab .wb-chat-head .ant-btn {
+  color: var(--ink-2);
+}
+
+.wb.collab .wb-chat-head > .ant-avatar {
+  width: 36px !important;
+  height: 36px !important;
+  line-height: 36px !important;
+  flex: 0 0 auto;
+  border-radius: 10px !important;
+  font-size: 15px;
+}
+
+/* 头像：清墨浅绿 / 群聊浅米，不再使用旧的亮紫、亮橙、亮绿、antd 蓝 */
+.wb.collab .ant-avatar {
+  background: var(--primary-soft) !important;
+  color: var(--primary-ink) !important;
+  font-family: var(--font-serif);
+  font-weight: 600;
+}
+
+.wb.collab .ant-avatar.ant-avatar-square,
+.wb.collab .ant-avatar.ant-avatar-lg.ant-avatar-square {
+  background: var(--amber-soft) !important;
+  color: var(--amber) !important;
+}
+
+.wb.collab .wb-person .ant-avatar {
+  background: var(--primary-soft) !important;
+  color: var(--primary-ink) !important;
+  border-radius: 10px !important;
+}
+
+.wb.collab .wb-msg.me > .ant-avatar {
+  background: #dbe7e1 !important;
+  color: var(--primary-ink) !important;
+  border-radius: 50% !important;
+  font-family: var(--font-sans);
+  font-size: 13px;
+}
+
+.wb.collab .ant-avatar .anticon {
+  color: inherit;
+}
+
+/* 搜索框 */
+.wb.collab .wb-search {
+  padding: 12px 16px 14px;
+  background: var(--surface-2);
+}
+
+.wb.collab .wb-search .ant-input-affix-wrapper {
+  height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: none;
+}
+
+.wb.collab .wb-search .ant-input-affix-wrapper:hover,
+.wb.collab .wb-search .ant-input-affix-wrapper:focus,
+.wb.collab .wb-search .ant-input-affix-wrapper-focused {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px rgba(14, 79, 69, 0.08);
+}
+
+.wb.collab .wb-search .ant-input {
+  background: transparent;
+  font-size: 15px;
+  color: var(--ink);
+}
+
+.wb.collab .wb-search .ant-input::placeholder {
+  color: var(--ink-3);
+  font-size: 14px;
+}
+
+.wb.collab .wb-search .ant-input-prefix .anticon {
+  color: var(--ink-3) !important;
+  font-size: 16px;
+}
+
+/* 会话列表 */
+.wb.collab .wb-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+
+.wb.collab .wb-conv-list {
+  padding: 0 0 12px;
+}
+
+.wb.collab .wb-sec {
+  position: static;
+  padding: 16px 20px 6px;
+  background: transparent;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--ink-3);
+}
+
+.wb.collab .wb-sec-note {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--ink-3);
+}
+
+.wb.collab .wb-sec-empty {
+  padding: 10px 20px;
+  font-size: 13px;
+  color: var(--ink-3);
+}
+
+.wb.collab .wb-conv {
+  position: relative;
+  margin: 0;
+  padding: 14px 20px;
+  gap: 12px;
+  border-radius: 0;
+  border-top: 1px solid var(--line-soft);
+}
+
+.wb.collab .wb-conv:hover {
+  background: #f4f7f4;
+}
+
+.wb.collab .wb-conv.on {
+  background: var(--surface);
+}
+
+.wb.collab .wb-conv.on::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 14px;
+  bottom: 14px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--primary);
+}
+
+.wb.collab .wb-conv .ant-avatar {
+  width: 40px;
+  height: 40px;
+  line-height: 40px;
+  flex: 0 0 auto;
+  border-radius: 12px !important;
+  font-size: 15px;
+}
+
+.wb.collab .wb-conv-body {
+  gap: 4px;
+}
+
+.wb.collab .wb-conv-top,
+.wb.collab .wb-conv-bottom {
+  gap: 8px;
+}
+
+.wb.collab .wb-conv-name {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.wb.collab .wb-conv-time {
+  font-size: 13px;
+  color: var(--ink-3);
+  font-family: var(--font-mono);
+}
+
+.wb.collab .wb-conv-last {
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--ink-3);
+}
+
+.wb.collab .wb-conv-del {
+  color: var(--cinnabar);
+}
+
+.wb.collab .wb-person {
+  margin: 0;
+  padding: 9px 20px;
+  gap: 10px;
+  border-radius: 0;
+}
+
+.wb.collab .wb-person:hover {
+  background: #f4f7f4;
+}
+
+.wb.collab .wb-person .ant-avatar {
+  width: 34px;
+  height: 34px;
+  line-height: 34px;
+  flex: 0 0 auto;
+  font-size: 14px;
+}
+
+.wb.collab .wb-person-name {
+  font-size: 14px;
+  color: var(--ink-2);
+}
+
+.wb.collab .wb-person-login {
+  font-size: 13px;
+  color: var(--ink-3);
+}
+
+.wb.collab .ant-badge-count {
+  min-width: 21px !important;
+  height: 21px !important;
+  line-height: 21px !important;
+  padding: 0 6px !important;
+  border-radius: 999px !important;
+  background: var(--cinnabar) !important;
+  box-shadow: none !important;
+  color: #fff !important;
+  font-family: var(--font-mono);
+  font-size: 13px;
+}
+
+.wb.collab .ant-badge-count .ant-scroll-number-only-unit {
+  font-size: 13px;
+}
+
+/* 消息区 */
+.wb.collab .wb-msgs {
+  padding: 18px 28px 12px;
+  background: var(--surface);
+}
+
+.wb.collab .wb-day {
+  margin: 12px 0 6px;
+  font-size: 13px;
+  color: var(--ink-3);
+}
+
+.wb.collab .wb-msg-wrap {
+  position: relative;
+  margin: 0 -8px;
+  padding: 0 8px;
+  border-radius: 12px;
+}
+
+.wb.collab .wb-msg-wrap.hit {
+  animation: wb-collab-flash 2s ease-out;
+}
+
+@keyframes wb-collab-flash {
+  0%,
+  55% {
+    background: var(--primary-soft);
+  }
+  100% {
+    background: transparent;
+  }
+}
+
+.wb.collab .wb-msg {
+  align-items: flex-start;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.wb.collab .wb-msg > .ant-avatar {
+  width: 32px !important;
+  height: 32px !important;
+  line-height: 32px !important;
+  flex: 0 0 auto;
+  border-radius: 9px !important;
+  font-size: 15px;
+}
+
+.wb.collab .wb-msg.me > .ant-avatar {
+  border-radius: 50% !important;
+}
+
+.wb.collab .wb-msg-body {
+  max-width: 74%;
+}
+
+.wb.collab .wb-meta {
+  margin-bottom: 6px;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--ink-2);
+}
+
+.wb.collab .wb-meta-time {
+  margin-left: 0;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--ink-3);
+}
+
+.wb.collab .wb-msg.me .wb-meta-time {
+  margin-right: 0;
+}
+
+.wb.collab .wb-meta .ant-tag {
+  margin-inline: 2px !important;
+  transform: none !important;
+}
+
+.wb.collab .wb-bubble {
+  padding: 11px 15px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px 14px 14px 6px;
+  box-shadow: var(--shadow-1);
+  font-size: 16px;
+  line-height: 1.65;
+  color: var(--ink);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.wb.collab .wb-msg.me .wb-bubble {
+  background: var(--primary-soft-2);
+  border-color: #d9e7e1;
+  border-radius: 14px 14px 6px 14px;
+}
+
+.wb.collab .wb-bubble-recalled,
+.wb.collab .wb-msg.me .wb-bubble-recalled {
+  background: var(--surface-2);
+  border-color: var(--line);
+  color: var(--ink-3);
+}
+
+.wb.collab .wb-bubble-att,
+.wb.collab .wb-msg.me .wb-bubble-att {
+  padding: 0;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+
+.wb.collab .wb-recalled {
+  font-size: 13px;
+  color: var(--ink-3);
+}
+
+.wb.collab .wb-sys {
+  margin: 12px 0;
+  font-size: 13px;
+  color: var(--ink-3);
+}
+
+.wb.collab .wb-quote-inline {
+  margin-bottom: 6px;
+  padding: 4px 8px;
+  border-left: 2px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--surface-2);
+  font-size: 13px;
+  color: var(--ink-3);
+}
+
+.wb.collab .wb-quote-bar {
+  margin-bottom: 8px;
+  padding: 8px 10px;
+  border-left: 3px solid var(--primary);
+  border-radius: 8px;
+  background: var(--primary-soft-2);
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+.wb.collab .wb-file {
+  gap: 10px;
+  min-width: 220px;
+  max-width: 360px;
+  padding: 10px 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.wb.collab .wb-file-icon {
+  color: var(--primary);
+}
+
+.wb.collab .wb-file-name {
+  font-size: 14px;
+  color: var(--ink);
+}
+
+.wb.collab .wb-file-size {
+  font-size: 13px;
+  color: var(--ink-3);
+}
+
+.wb.collab .wb-file-pv,
+.wb.collab .wb-file-dl {
+  font-size: 13px;
+  color: var(--primary);
+}
+
+.wb.collab .wb-img {
+  border-radius: 12px;
+}
+
+.wb.collab .wb-msg-actions {
+  right: 16px;
+  top: -4px;
+}
+
+.wb.collab .wb-msg-actions .ant-btn {
+  height: 28px;
+  padding: 0 8px;
+  font-size: 13px;
+  color: var(--ink-3);
+  border-radius: 8px;
+}
+
+.wb.collab .wb-msg-actions .ant-btn:hover {
+  color: var(--primary);
+  background: var(--primary-soft);
+}
+
+/* 流式（协作页一般用不到，保留同风格） */
+.wb.collab .wb-stream-bubble {
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+
+.wb.collab .wb-stream-foot .kb-hint {
+  color: var(--ink-3);
+}
+
+/* 反馈条 */
+.wb.collab .wb-fb {
+  gap: 2px;
+  margin-top: 6px;
+  font-size: 13px;
+  color: var(--ink-3);
+}
+
+.wb.collab .wb-fb-btn {
+  height: 28px !important;
+  padding: 0 8px !important;
+  font-size: 13px !important;
+  color: var(--ink-3) !important;
+  border-radius: 8px !important;
+}
+
+.wb.collab .wb-fb-btn:hover {
+  color: var(--primary) !important;
+  background: var(--primary-soft) !important;
+}
+
+.wb.collab .wb-fb-btn.on {
+  color: var(--green) !important;
+}
+
+.wb.collab .wb-fb-sep {
+  height: 14px;
+  margin: 0 4px;
+  background: var(--line);
+}
+
+.wb.collab .wb-fb-sent {
+  font-size: 13px;
+  color: var(--green);
+}
+
+.wb.collab .wb-fb-err {
+  font-size: 13px;
+  color: var(--cinnabar-ink);
+}
+
+/* 输入区 */
+.wb.collab .wb-compose {
+  padding: 12px 28px 16px;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.wb.collab .wb-compose textarea.ant-input {
+  padding: 12px 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: var(--shadow-2);
+  font-size: 16px;
+  line-height: 1.6;
+  color: var(--ink);
+  resize: none;
+}
+
+.wb.collab .wb-compose textarea.ant-input::placeholder {
+  color: var(--ink-3);
+}
+
+.wb.collab .wb-compose textarea.ant-input:hover,
+.wb.collab .wb-compose textarea.ant-input:focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 4px rgba(14, 79, 69, 0.09), var(--shadow-2);
+}
+
+.wb.collab .wb-compose-bar {
+  margin-top: 10px;
+  gap: 8px;
+}
+
+.wb.collab .wb-compose-bar .kb-hint {
+  font-size: 13px;
+  color: var(--ink-3);
+}
+
+.wb.collab .wb-compose-actions {
+  gap: 4px;
+}
+
+.wb.collab .wb-compose-actions .ant-btn {
+  height: 38px;
+  padding: 0 10px;
+  border-radius: 10px;
+  font-size: 13px;
+  color: var(--ink-3);
+}
+
+.wb.collab .wb-compose-actions .ant-btn:hover {
+  color: var(--primary);
+  background: var(--primary-soft);
+}
+
+.wb.collab .wb-compose-actions .ant-btn-primary {
+  height: 40px;
+  min-width: 78px;
+  padding: 0 14px;
+  border-color: var(--primary) !important;
+  border-radius: 11px;
+  background: var(--primary) !important;
+  color: #fff !important;
+  font-size: 15px;
+  font-weight: 500;
+  box-shadow: none !important;
+}
+
+.wb.collab .wb-compose-actions .ant-btn-primary:not(:disabled):hover {
+  filter: brightness(0.94);
+  background: var(--primary) !important;
+}
+
+.wb.collab .wb-compose-actions .anticon {
+  font-size: 16px;
+}
+
+.wb.collab .wb-mention {
+  left: 28px;
+  right: 28px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: var(--shadow-3);
+}
+
+.wb.collab .wb-mention-item {
+  padding: 9px 10px;
+  border-radius: 9px;
+  font-size: 14px;
+  color: var(--ink);
+}
+
+.wb.collab .wb-mention-item:hover {
+  background: var(--primary-soft-2);
+}
+
+.wb.collab .wb-mention-login {
+  font-size: 13px;
+  color: var(--ink-3);
+}
+
+.wb.collab .wb-mention-empty {
+  padding: 8px 10px;
+  font-size: 13px;
+  color: var(--ink-3);
+}
+
+/* 任务右栏 */
+.wb.collab .wb-side .wb-head {
+  flex: 0 0 56px;
+  height: 56px;
+  padding: 0 18px;
+  background: #f8faf8;
+  border-bottom: 1px solid var(--line);
+}
+
+.wb.collab .wb-side .wb-title {
+  font-family: var(--font-serif);
+  font-size: 18px;
+}
+
+.wb.collab .wb-side-tabs {
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line-soft);
+  background: #f8faf8;
+}
+
+.wb.collab .wb-side .wb-scroll {
+  background: #f8faf8;
+}
+
+.wb.collab .wb-side .ant-segmented {
+  padding: 3px;
+  border-radius: 12px;
+  background: var(--primary-soft);
+}
+
+.wb.collab .wb-side .ant-segmented-item {
+  border-radius: 9px;
+  color: var(--ink-2);
+  font-size: 13px;
+}
+
+.wb.collab .wb-side .ant-segmented-item-selected {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow-1);
+  font-weight: 600;
+}
+
+.wb.collab .wb-task-item {
+  margin: 8px 12px;
+  padding: 12px;
+  border: 1px solid var(--line-soft);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.wb.collab .wb-task-item:hover {
+  border-color: var(--line);
+  background: #fff;
+}
+
+.wb.collab .wb-task-item.on {
+  border-color: var(--primary);
+  background: var(--surface);
+  box-shadow: var(--shadow-1);
+}
+
+.wb.collab .wb-task-item-title {
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--ink);
+}
+
+.wb.collab .wb-task-item-meta {
+  margin-top: 5px;
+  font-size: 13px;
+  color: var(--ink-3);
+}
+
+.wb.collab .wb-detail {
+  padding: 16px 20px 24px;
+  background: var(--surface);
+}
+
+.wb.collab .wb-detail-top {
+  gap: 8px;
+}
+
+.wb.collab .wb-field {
+  gap: 10px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line-soft);
+  font-size: 14px;
+}
+
+.wb.collab .wb-field-k {
+  flex-basis: 68px;
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--ink-3);
+}
+
+.wb.collab .wb-field-v {
+  font-size: 14px;
+  line-height: 1.65;
+  color: var(--ink);
+}
+
+.wb.collab .kb-hint {
+  font-size: 13px;
+  color: var(--ink-3);
+}
+
+.wb.collab .wb-quote {
+  padding: 10px 12px;
+  border: 1px solid var(--line-soft);
+  border-radius: 10px;
+  background: var(--surface-2);
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--ink-2);
+}
+
+/* 搜索面板 */
+.wb.collab .wb-srch-form {
+  padding: 12px 16px;
+  background: var(--surface-2);
+}
+
+.wb.collab .wb-srch-list {
+  background: var(--surface);
+}
+
+.wb.collab .wb-srch-item {
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.wb.collab .wb-srch-item:hover {
+  background: #f4f7f4;
+}
+
+.wb.collab .wb-srch-conv,
+.wb.collab .wb-srch-who {
+  font-size: 13px;
+  color: var(--ink-3);
+}
+
+.wb.collab .wb-srch-snippet {
+  font-size: 14px;
+  line-height: 1.65;
+  color: var(--ink);
+}
+
+.wb.collab .wb-srch-hl {
+  padding: 0 2px;
+  border-radius: 3px;
+  background: var(--amber-soft);
+  color: var(--ink);
+}
+
+.wb.collab .wb-srch-hint,
+.wb.collab .wb-srch-empty,
+.wb.collab .wb-srch-sum,
+.wb.collab .wb-srch-top {
+  font-size: 13px;
+  color: var(--ink-3);
+}
+
+.wb.collab .wb-srch-file-row {
+  font-size: 14px;
+  color: var(--ink);
+}
+
+/* 任务识别条/旧结果卡等：统一升到设计字号，去掉蓝色描边 */
+.wb.collab .wb-task {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow-1);
+}
+
+.wb.collab .wb-task.confirmed,
+.wb.collab .wb-task.doing {
+  border-color: #cfe0d9;
+  background: var(--primary-soft-2);
+}
+
+.wb.collab .wb-task.done,
+.wb.collab .wb-task.ignored {
+  background: var(--surface-2);
+}
+
+.wb.collab .wb-task-open {
+  color: var(--ink);
+}
+
+.wb.collab .wb-basis,
+.wb.collab .wb-advice,
+.wb.collab .wb-advice-inline,
+.wb.collab .wb-advice-generic {
+  border-color: var(--line-soft);
+  background: var(--surface-2);
+  color: var(--ink-2);
+}
+
+.wb.collab .wb-acard {
+  border-color: var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+}
+
+.wb.collab .wb-acard.on,
+.wb.collab .wb-acard.flash {
+  border-color: var(--primary);
+  background: var(--primary-soft-2);
+}
+
+.wb.collab .wb-head-action,
+.wb.collab .wb-task-open,
+.wb.collab .wb-file-pv,
+.wb.collab .wb-file-dl,
+.wb.collab a {
+  color: var(--primary);
+}
+
+/* 旧组件里的小字统一到 13px（协作页最小字号） */
+.wb.collab :is(
+    .kb-mono,
+    .kb-hint,
+    .wb-head-note,
+    .wb-head-action,
+    .wb-sec,
+    .wb-sec-note,
+    .wb-sec-empty,
+    .wb-person-login,
+    .wb-conv-time,
+    .wb-conv-last,
+    .wb-day,
+    .wb-meta,
+    .wb-recalled,
+    .wb-img-mask,
+    .wb-file-size,
+    .wb-file-pv,
+    .wb-file-dl,
+    .wb-sys,
+    .wb-emp-sub,
+    .wb-emp-hint,
+    .wb-emp-err,
+    .wb-task-head,
+    .wb-basis,
+    .wb-f,
+    .wb-task-note,
+    .wb-mention-login,
+    .wb-mention-empty,
+    .wb-quote-bar,
+    .wb-quote-inline,
+    .wb-task-item-meta,
+    .wb-field-k,
+    .wb-quote,
+    .wb-advice,
+    .wb-advice-inline,
+    .wb-advice-generic,
+    .wb-advice-src,
+    .wb-voucher,
+    .wb-process-toggle,
+    .wb-process-sec,
+    .wb-process-missing,
+    .wb-pv-size,
+    .wb-pv-count,
+    .wb-pv-hint,
+    .wb-pv-loading,
+    .wb-pv-card-meta,
+    .wb-srch-hint,
+    .wb-srch-sum,
+    .wb-srch-top,
+    .wb-srch-time,
+    .wb-srch-who,
+    .wb-acards-err,
+    .wb-acard-when,
+    .wb-acard-hint,
+    .wb-orch-progress,
+    .wb-orch-step-no,
+    .wb-orch-step-sum,
+    .wb-orch-step-err,
+    .wb-orch-err,
+    .wb-fb,
+    .wb-fb-btn,
+    .wb-fb-sent,
+    .wb-fb-err,
+    .wb-fb-modal-k,
+    .wb-rc-meta,
+    .wb-rc-note,
+    .wb-rc-meta-line,
+    .wb-rc-table,
+    .wb-rc-warn,
+    .wb-rc-cites,
+    .wb-stream-wait,
+    .wb-stream-tools,
+    .wb-stream-notice,
+    .wb-srch-file-size,
+    .wb-srch-tag,
+    .wb-acard-snap-meta,
+    .wb-acard-raw > summary
+  ) {
+  font-size: 13px !important;
+}
+
+/* 反馈条等小按钮的高度（旧样式 24px 在 13px 字号下太挤） */
+.wb.collab .wb-fb-btn {
+  height: 28px !important;
+}
+
+/* 空态 / 没有同事会话 */
+.wb.collab .wb-collab-empty {
+  align-items: center;
+  justify-content: center;
+  background: var(--surface);
+}
+
+.wb.collab .collab-empty-inner {
+  max-width: 360px;
+  padding: 24px;
+  text-align: center;
+}
+
+.wb.collab .collab-empty-inner .empty-mark {
+  display: grid;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+  margin: 0 auto 16px;
+  border-radius: 20px;
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-family: var(--font-serif);
+  font-size: 28px;
+  font-weight: 600;
+}
+
+.wb.collab .collab-empty-inner h3 {
+  margin: 0 0 8px;
+  font-family: var(--font-serif);
+  font-size: 22px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.wb.collab .collab-empty-inner p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.75;
+  color: var(--ink-3);
+}
+
+/* AntD 控件去默认蓝，套清墨 token */
+.wb.collab .ant-btn {
+  border-radius: 9px;
+  font-size: 13px;
+  box-shadow: none;
+}
+
+.wb.collab .ant-btn-text {
+  color: var(--ink-2);
+}
+
+.wb.collab .ant-btn-text:not(:disabled):hover {
+  color: var(--primary);
+  background: var(--primary-soft);
+}
+
+.wb.collab .ant-btn-primary {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: #fff;
+}
+
+.wb.collab .ant-btn-primary:not(:disabled):hover {
+  border-color: var(--primary);
+  background: var(--primary);
+  filter: brightness(0.94);
+}
+
+.wb.collab .ant-btn-link {
+  color: var(--primary);
+}
+
+.wb.collab .ant-btn-dangerous.ant-btn-text {
+  color: var(--cinnabar);
+}
+
+.wb.collab .ant-input,
+.wb.collab .ant-input-affix-wrapper,
+.wb.collab .ant-select-selector {
+  border-color: var(--line);
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.wb.collab .ant-input:focus,
+.wb.collab .ant-input-focused,
+.wb.collab .ant-input-affix-wrapper-focused {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px rgba(14, 79, 69, 0.08);
+}
+
+.wb.collab .ant-spin-dot-item {
+  background: var(--primary);
+}
+
+.wb.collab .ant-empty-normal {
+  color: var(--ink-3);
+}
+
+.wb.collab .ant-empty-description {
+  font-size: 13px;
+  color: var(--ink-3);
+}
+
+.wb.collab .ant-tag {
+  margin-inline-end: 4px;
+  padding: 0 7px;
+  border-color: var(--line);
+  border-radius: 7px;
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 22px;
+}
+
+.wb.collab .ant-tag-blue,
+.wb.collab .ant-tag-geekblue,
+.wb.collab .ant-tag-purple,
+.wb.collab .ant-tag-cyan {
+  border-color: #cfe0d9;
+  background: var(--primary-soft);
+  color: var(--primary-ink);
+}
+
+.wb.collab .ant-tag-red,
+.wb.collab .ant-tag-volcano,
+.wb.collab .ant-tag-magenta {
+  border-color: #f0d4cf;
+  background: var(--cinnabar-soft);
+  color: var(--cinnabar-ink);
+}
+
+.wb.collab .ant-tag-orange,
+.wb.collab .ant-tag-gold {
+  border-color: #eedcbd;
+  background: var(--amber-soft);
+  color: var(--amber);
+}
+
+.wb.collab .ant-tag-green,
+.wb.collab .ant-tag-lime {
+  border-color: #cfe0d9;
+  background: var(--green-soft);
+  color: var(--green);
+}
+
+/* 1024：收起右栏为覆盖抽屉（初始由 sideOpen 窄屏默认 false），并缩窄会话列表 */
+@media (max-width: 1180px) {
+  .wb.collab .wb-list {
+    flex-basis: 300px;
+    width: 300px;
+  }
+
+  .wb.collab .wb-side {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 40;
+    width: min(360px, 92vw);
+    box-shadow: var(--shadow-3);
+    border-left: 1px solid var(--line-strong);
+  }
+
+  .wb.collab .wb-chat-head::after {
+    display: none;
+  }
+}
+
+@media (max-width: 1024px) {
+  .wb.collab .wb-list {
+    flex-basis: 280px;
+    width: 280px;
+  }
+
+  .wb.collab .wb-chat-head {
+    padding: 0 20px;
+  }
+
+  .wb.collab .wb-msgs {
+    padding: 16px 20px 12px;
+  }
+
+  .wb.collab .wb-compose {
+    padding: 12px 20px 14px;
+  }
+
+  .wb.collab .wb-msg-body {
+    max-width: 82%;
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "before": {
+    "workStatus": 3,
+    "workName": "新屋4#变压器_10KV线路下存在树障",
+    "company": "高城供电所",
+    "budget": "780.84"
+  },
+  "after": {
+    "workStatus": 6
+  },
+  "caseId": 3
+}

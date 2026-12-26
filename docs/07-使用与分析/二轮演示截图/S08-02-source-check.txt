@@ -1,0 +1,8 @@
+SOURCE CHECK (read-only, 2026-12-23)
+dlj_data t_power_work_order 2026 valid: ((1225, Decimal('38576592.35')),)
+dlj_data t_power_company_budget_result 2026 valid sum(budget_amount): ((Decimal('27500000.00'),),)
+dlj_data t_power_work_order id=833: ((833, '3', '新屋4#变压器_10KV线路下存在树障', '高城供电所', Decimal('780.84')),)
+dlj_data t_power_work_order id=888091: ((888091, '3'),)
+ai_data t_power_ai_work_order 2026: ((1150,),)
+office_demo2 ledger_ledger by month: [('2026-11', Decimal('4300.50')), ('2026-12', Decimal('6000.25'))]
+office_demo2 ledger rows: (5,)

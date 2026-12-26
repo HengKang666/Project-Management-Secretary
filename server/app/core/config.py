@@ -149,6 +149,16 @@ class Settings(BaseSettings):
     sso_login_enabled: bool = True
     sso_login_key: str = ""
 
+    # ── 随州后台登录（2026-12-10）────────────────────────────────
+    # 秘书的 /api/v1/auth/login 改为**服务端转调**随州的登录接口：
+    # 密码只交给随州判，本系统不再计算员工密码哈希（详见 services/employee.py）。
+    # 留空 = 未配置 → 登录返回 503 AUTH_NOT_CONFIGURED，不会悄悄退回本地校验。
+    # 例：SUIZHOU_BASE_URL=http://127.0.0.1:11999
+    suizhou_base_url: str = ""
+    suizhou_login_path: str = "/api/login/withoutCaptcha"
+    # 随州是 Spring 服务，正常 1 秒内；给 8 秒兜住网络抖动，超时按「登录失败」处理。
+    suizhou_login_timeout: float = 8.0
+
     # ── 系统账号（外部系统调用，不经页面登录，切换现场后仍然有效）──
     # IF-SYS-001：请求头 `X-Internal-Token` 的令牌值，64 位十六进制，存服务配置不进库。
     # 留空 = 不校验（本地开发）；线上 .env.production 必须配。

@@ -1,0 +1,366 @@
+{
+  "startedAt": "2026-12-23T12:45:40.558Z",
+  "turns": [
+    {
+      "n": 1,
+      "text": "工单 833 现在什么状态",
+      "sseStart": 0,
+      "sseEnd": 1,
+      "tail": "12月19日 星期六 秘 秘书 10:24 新任务：「核对三河村1台区状态为7的工单」，12月25日 18:00 截止。 秘 秘书 10:24 新任务：「更新何店供电所精益预算台账」，12月18日 18:00 截止。 秘 秘书 10:24 新任务：「整理两水供电所12月成本工程验收资料」，今天 17:00 截止。 秘 秘书 10:24 新任务：「2026年一季度预算执行分析」，12月22日 18:00 截止。 秘 秘书 10:26 「更新何店供电所精益预算台账」已逾期 1 天。要我先帮你起个草稿吗？ 12月23日 星期三 管 17:27 你 查一下我的待办 秘 秘书 17:27 待办 我的待办 管 20:45 你 工单 833 现在什么状态 秘 秘书 20:45 你指的是工单 833「新屋4#变压器_10KV线路下存在树障」，当前状态 审核通过，待施工(3)。本次只读查询，没有做任何修改。",
+      "newMsgs": [
+        {
+          "id": 695,
+          "seq": 111,
+          "role": "human",
+          "content": ""
+        },
+        {
+          "id": 696,
+          "seq": 112,
+          "role": "bot",
+          "content": ""
+        }
+      ],
+      "confirmButtons": 0,
+      "slipText": 0
+    },
+    {
+      "n": 2,
+      "text": "刚才那个工单现在什么状态",
+      "sseStart": 1,
+      "sseEnd": 2,
+      "tail": "12月19日 星期六 秘 秘书 10:24 新任务：「核对三河村1台区状态为7的工单」，12月25日 18:00 截止。 秘 秘书 10:24 新任务：「更新何店供电所精益预算台账」，12月18日 18:00 截止。 秘 秘书 10:24 新任务：「整理两水供电所12月成本工程验收资料」，今天 17:00 截止。 秘 秘书 10:24 新任务：「2026年一季度预算执行分析」，12月22日 18:00 截止。 秘 秘书 10:26 「更新何店供电所精益预算台账」已逾期 1 天。要我先帮你起个草稿吗？ 12月23日 星期三 管 17:27 你 查一下我的待办 秘 秘书 17:27 待办 我的待办 管 20:45 你 工单 833 现在什么状态 秘 秘书 20:45 你指的是工单 833「新屋4#变压器_10KV线路下存在树障」，当前状态 审核通过，待施工(3)。本次只读查询，没有做任何修改。 管 20:45 你 刚才那个工单现在什么状态 秘 秘书 20:45 你指的是工单 833「新屋4#变压器_10KV线路下存在树障」，当前状态 审核通过，待施工(3)。本次只读查询，没有做任何修改。",
+      "newMsgs": [
+        {
+          "id": 695,
+          "seq": 111,
+          "role": "human",
+          "content": ""
+        },
+        {
+          "id": 696,
+          "seq": 112,
+          "role": "bot",
+          "content": ""
+        },
+        {
+          "id": 697,
+          "seq": 113,
+          "role": "human",
+          "content": ""
+        },
+        {
+          "id": 698,
+          "seq": 114,
+          "role": "bot",
+          "content": ""
+        }
+      ],
+      "confirmButtons": 0,
+      "slipText": 0
+    },
+    {
+      "n": 3,
+      "text": "那个改一下",
+      "sseStart": 2,
+      "sseEnd": 3,
+      "tail": "12月19日 星期六 秘 秘书 10:24 新任务：「核对三河村1台区状态为7的工单」，12月25日 18:00 截止。 秘 秘书 10:24 新任务：「更新何店供电所精益预算台账」，12月18日 18:00 截止。 秘 秘书 10:24 新任务：「整理两水供电所12月成本工程验收资料」，今天 17:00 截止。 秘 秘书 10:24 新任务：「2026年一季度预算执行分析」，12月22日 18:00 截止。 秘 秘书 10:26 「更新何店供电所精益预算台账」已逾期 1 天。要我先帮你起个草稿吗？ 12月23日 星期三 管 17:27 你 查一下我的待办 秘 秘书 17:27 待办 我的待办 管 20:45 你 工单 833 现在什么状态 秘 秘书 20:45 你指的是工单 833「新屋4#变压器_10KV线路下存在树障」，当前状态 审核通过，待施工(3)。本次只读查询，没有做任何修改。 管 20:45 你 刚才那个工单现在什么状态 秘 秘书 20:45 你指的是工单 833「新屋4#变压器_10KV线路下存在树障」，当前状态 审核通过，待施工(3)。本次只读查询，没有做任何修改。 管 20:46 你 那个改一下 秘 秘书 20:46 你指的是工单 833。要把它改成什么状态？支持：3 审核通过待施工、6 施工中、7 施工完成待验收、10 验收完成。本次没有做任何修改。",
+      "newMsgs": [
+        {
+          "id": 695,
+          "seq": 111,
+          "role": "human",
+          "content": ""
+        },
+        {
+          "id": 696,
+          "seq": 112,
+          "role": "bot",
+          "content": ""
+        },
+        {
+          "id": 697,
+          "seq": 113,
+          "role": "human",
+          "content": ""
+        },
+        {
+          "id": 698,
+          "seq": 114,
+          "role": "bot",
+          "content": ""
+        },
+        {
+          "id": 699,
+          "seq": 115,
+          "role": "human",
+          "content": ""
+        },
+        {
+          "id": 700,
+          "seq": 116,
+          "role": "bot",
+          "content": ""
+        }
+      ],
+      "confirmButtons": 0,
+      "slipText": 0
+    }
+  ],
+  "sse": [
+    {
+      "idx": 0,
+      "status": 200,
+      "url": "http://127.0.0.1:5173/api/office/secretary/turns",
+      "body": "data: {\"type\": \"run\", \"run_id\": \"490a9029-cee7-4c26-bb04-66d89bd2462e\", \"session_id\": \"e05e4f09-e24e-480e-b0e5-63a0638a4f2b\", \"conversation_id\": 1, \"model\": \"deepseek-v4.1-flash\"}\n\ndata: {\"type\": \"route\", \"run_id\": \"490a9029-cee7-4c26-bb04-66d89bd2462e\", \"route_code\": \"CTX-REFERENCE\", \"intent_code\": \"conversation.reference\", \"intent_rule_code\": \"CTX-REFERENCE\", \"intent_rule_id\": null, \"confidence\": 1.0, \"matched_by\": \"reference\", \"slots\": {\"ref_kind\": \"entity\", \"chosen\": {\"kind\": \"entity\", \"entity_kind\": \"work_order\", \"id\": \"833\", \"label\": \"工单 833\"}}, \"missing_slots\": [], \"module\": \"chat\", \"status\": \"done\", \"rule_version\": 0}\n\ndata: {\"type\": \"tool-call-start\", \"run_id\": \"490a9029-cee7-4c26-bb04-66d89bd2462e\", \"tool_call_id\": \"tc-287bc4675c25\", \"name\": \"workorder.get\", \"args\": {\"id\": 833}}\n\ndata: {\"type\": \"tool-call-result\", \"run_id\": \"490a9029-cee7-4c26-bb04-66d89bd2462e\", \"tool_call_id\": \"tc-287bc4675c25\", \"result\": \"{\\\"status\\\": \\\"success\\\", \\\"workStatus\\\": 3, \\\"workName\\\": \\\"新屋4#变压器_10KV线路下存在树障\\\"}\", \"is_error\": false}\n\ndata: {\"type\": \"text-delta\", \"run_id\": \"490a9029-cee7-4c26-bb04-66d89bd2462e\", \"text\": \"你指的是工单 833「新屋4#变压器_10KV线路下存在树障」，当前状态 审核通过，待施工(3)。本次只读查询，没有做任何修改。\"}\n\ndata: {\"type\": \"card\", \"run_id\": \"490a9029-cee7-4c26-bb04-66d89bd2462e\", \"card\": {\"type\": \"answer\", \"answer\": \"你指的是工单 833「新屋4#变压器_10KV线路下存在树障」，当前状态 审核通过，待施工(3)。本次只读查询，没有做任何修改。\", \"run_id\": \"490a9029-cee7-4c26-bb04-66d89bd2462e\", \"route\": {\"route_code\": \"CTX-REFERENCE\", \"intent_code\": \"conversation.reference\", \"intent_rule_code\": \"CTX-REFERENCE\", \"confidence\": 1.0, \"matched_by\": \"reference\", \"missing_slots\": [], \"module\": \"chat\"}, \"citations\": []}}\n\ndata: {\"type\": \"finish\", \"run_id\": \"490a9029-cee7-4c26-bb04-66d89bd2462e\", \"session_id\": \"e05e4f09-e24e-480e-b0e5-63a0638a4f2b\", \"conversation_id\": 1, \"status\": \"done\", \"answer\": \"你指的是工单 833「新屋4#变压器_10KV线路下存在树障」，当前状态 审核通过，待施工(3)。本次只读查询，没有做任何修改。\", \"artifacts\": [], \"usage\": {\"tokens\": 0}, \"ms\": 5539, \"route\": {\"route_code\": \"CTX-REFERENCE\", \"intent_code\": \"conversation.reference\", \"intent_rule_code\": \"CTX-REFERENCE\", \"confidence\": 1.0, \"matched_by\": \"reference\", \"missing_slots\": [], \"module\": \"chat\"}, \"guard\": {\"model\": \"skipped\", \"issues\": []}, \"degraded\": false, \"message_id\": 696}\n\n"
+    },
+    {
+      "idx": 1,
+      "status": 200,
+      "url": "http://127.0.0.1:5173/api/office/secretary/turns",
+      "body": "data: {\"type\": \"run\", \"run_id\": \"c9c6f849-6c49-4a84-828d-28112fc8f481\", \"session_id\": \"e05e4f09-e24e-480e-b0e5-63a0638a4f2b\", \"conversation_id\": 1, \"model\": \"deepseek-v4.1-flash\"}\n\ndata: {\"type\": \"route\", \"run_id\": \"c9c6f849-6c49-4a84-828d-28112fc8f481\", \"route_code\": \"CTX-REFERENCE\", \"intent_code\": \"conversation.reference\", \"intent_rule_code\": \"CTX-REFERENCE\", \"intent_rule_id\": null, \"confidence\": 1.0, \"matched_by\": \"reference\", \"slots\": {\"ref_kind\": \"entity\", \"chosen\": {\"kind\": \"entity\", \"entity_kind\": \"work_order\", \"id\": \"833\", \"label\": \"工单 833\"}}, \"missing_slots\": [], \"module\": \"chat\", \"status\": \"done\", \"rule_version\": 0}\n\ndata: {\"type\": \"tool-call-start\", \"run_id\": \"c9c6f849-6c49-4a84-828d-28112fc8f481\", \"tool_call_id\": \"tc-39d0bd04fe9e\", \"name\": \"workorder.get\", \"args\": {\"id\": 833}}\n\ndata: {\"type\": \"tool-call-result\", \"run_id\": \"c9c6f849-6c49-4a84-828d-28112fc8f481\", \"tool_call_id\": \"tc-39d0bd04fe9e\", \"result\": \"{\\\"status\\\": \\\"success\\\", \\\"workStatus\\\": 3, \\\"workName\\\": \\\"新屋4#变压器_10KV线路下存在树障\\\"}\", \"is_error\": false}\n\ndata: {\"type\": \"text-delta\", \"run_id\": \"c9c6f849-6c49-4a84-828d-28112fc8f481\", \"text\": \"你指的是工单 833「新屋4#变压器_10KV线路下存在树障」，当前状态 审核通过，待施工(3)。本次只读查询，没有做任何修改。\"}\n\ndata: {\"type\": \"card\", \"run_id\": \"c9c6f849-6c49-4a84-828d-28112fc8f481\", \"card\": {\"type\": \"answer\", \"answer\": \"你指的是工单 833「新屋4#变压器_10KV线路下存在树障」，当前状态 审核通过，待施工(3)。本次只读查询，没有做任何修改。\", \"run_id\": \"c9c6f849-6c49-4a84-828d-28112fc8f481\", \"route\": {\"route_code\": \"CTX-REFERENCE\", \"intent_code\": \"conversation.reference\", \"intent_rule_code\": \"CTX-REFERENCE\", \"confidence\": 1.0, \"matched_by\": \"reference\", \"missing_slots\": [], \"module\": \"chat\"}, \"citations\": []}}\n\ndata: {\"type\": \"finish\", \"run_id\": \"c9c6f849-6c49-4a84-828d-28112fc8f481\", \"session_id\": \"e05e4f09-e24e-480e-b0e5-63a0638a4f2b\", \"conversation_id\": 1, \"status\": \"done\", \"answer\": \"你指的是工单 833「新屋4#变压器_10KV线路下存在树障」，当前状态 审核通过，待施工(3)。本次只读查询，没有做任何修改。\", \"artifacts\": [], \"usage\": {\"tokens\": 0}, \"ms\": 4842, \"route\": {\"route_code\": \"CTX-REFERENCE\", \"intent_code\": \"conversation.reference\", \"intent_rule_code\": \"CTX-REFERENCE\", \"confidence\": 1.0, \"matched_by\": \"reference\", \"missing_slots\": [], \"module\": \"chat\"}, \"guard\": {\"model\": \"skipped\", \"issues\": []}, \"degraded\": false, \"message_id\": 698}\n\n"
+    },
+    {
+      "idx": 2,
+      "status": 200,
+      "url": "http://127.0.0.1:5173/api/office/secretary/turns",
+      "body": "data: {\"type\": \"run\", \"run_id\": \"9fc24d27-d361-44fa-b4a9-b8b71c2f8b32\", \"session_id\": \"e05e4f09-e24e-480e-b0e5-63a0638a4f2b\", \"conversation_id\": 1, \"model\": \"deepseek-v4.1-flash\"}\n\ndata: {\"type\": \"route\", \"run_id\": \"9fc24d27-d361-44fa-b4a9-b8b71c2f8b32\", \"route_code\": \"CTX-REFERENCE\", \"intent_code\": \"conversation.reference\", \"intent_rule_code\": \"CTX-REFERENCE\", \"intent_rule_id\": null, \"confidence\": 1.0, \"matched_by\": \"reference\", \"slots\": {\"ref_kind\": \"entity\", \"chosen\": {\"kind\": \"entity\", \"entity_kind\": \"work_order\", \"id\": \"833\", \"label\": \"工单 833\"}}, \"missing_slots\": [], \"module\": \"chat\", \"status\": \"clarify\", \"rule_version\": 0}\n\ndata: {\"type\": \"text-delta\", \"run_id\": \"9fc24d27-d361-44fa-b4a9-b8b71c2f8b32\", \"text\": \"你指的是工单 833。要把它改成什么状态？支持：3 审核通过待施工、6 施工中、7 施工完成待验收、10 验收完成。本次没有做任何修改。\"}\n\ndata: {\"type\": \"card\", \"run_id\": \"9fc24d27-d361-44fa-b4a9-b8b71c2f8b32\", \"card\": {\"type\": \"answer\", \"answer\": \"你指的是工单 833。要把它改成什么状态？支持：3 审核通过待施工、6 施工中、7 施工完成待验收、10 验收完成。本次没有做任何修改。\", \"run_id\": \"9fc24d27-d361-44fa-b4a9-b8b71c2f8b32\", \"route\": {\"route_code\": \"CTX-REFERENCE\", \"intent_code\": \"conversation.reference\", \"intent_rule_code\": \"CTX-REFERENCE\", \"confidence\": 1.0, \"matched_by\": \"reference\", \"missing_slots\": [], \"module\": \"chat\"}, \"citations\": []}}\n\ndata: {\"type\": \"finish\", \"run_id\": \"9fc24d27-d361-44fa-b4a9-b8b71c2f8b32\", \"session_id\": \"e05e4f09-e24e-480e-b0e5-63a0638a4f2b\", \"conversation_id\": 1, \"status\": \"done\", \"answer\": \"你指的是工单 833。要把它改成什么状态？支持：3 审核通过待施工、6 施工中、7 施工完成待验收、10 验收完成。本次没有做任何修改。\", \"artifacts\": [], \"usage\": {\"tokens\": 0}, \"ms\": 1430, \"route\": {\"route_code\": \"CTX-REFERENCE\", \"intent_code\": \"conversation.reference\", \"intent_rule_code\": \"CTX-REFERENCE\", \"confidence\": 1.0, \"matched_by\": \"reference\", \"missing_slots\": [], \"module\": \"chat\"}, \"guard\": {\"model\": \"skipped\", \"issues\": []}, \"degraded\": false, \"message_id\": 700}\n\n"
+    }
+  ],
+  "shots": [
+    "S16-03-fix-status.png",
+    "S16-04-fix-clarify.png"
+  ],
+  "before": {
+    "status": 200,
+    "convId": 1,
+    "lastSeq": 110,
+    "tail": [
+      {
+        "id": 14,
+        "seq": 4,
+        "role": "bot",
+        "content": ""
+      },
+      {
+        "id": 22,
+        "seq": 5,
+        "role": "bot",
+        "content": ""
+      },
+      {
+        "id": 574,
+        "seq": 109,
+        "role": "human",
+        "content": ""
+      },
+      {
+        "id": 575,
+        "seq": 110,
+        "role": "bot",
+        "content": ""
+      }
+    ]
+  },
+  "statusShotTail": "12月19日 星期六 秘 秘书 10:24 新任务：「核对三河村1台区状态为7的工单」，12月25日 18:00 截止。 秘 秘书 10:24 新任务：「更新何店供电所精益预算台账」，12月18日 18:00 截止。 秘 秘书 10:24 新任务：「整理两水供电所12月成本工程验收资料」，今天 17:00 截止。 秘 秘书 10:24 新任务：「2026年一季度预算执行分析」，12月22日 18:00 截止。 秘 秘书 10:26 「更新何店供电所精益预算台账」已逾期 1 天。要我先帮你起个草稿吗？ 12月23日 星期三 管 17:27 你 查一下我的待办 秘 秘书 17:27 待办 我的待办 管 20:45 你 工单 833 现在什么状态 秘 秘书 20:45 你指的是工单 833「新屋4#变压器_10KV线路下存在树障」，当前状态 审核通过，待施工(3)。本次只读查询，没有做任何修改。 管 20:45 你 刚才那个工单现在什么状态 秘 秘书 20:45 你指的是工单 833「新屋4#变压器_10KV线路下存在树障」，当前状态 审核通过，待施工(3)。本次只读查询，没有做任何修改。",
+  "clarifyTail": "12月19日 星期六 秘 秘书 10:24 新任务：「核对三河村1台区状态为7的工单」，12月25日 18:00 截止。 秘 秘书 10:24 新任务：「更新何店供电所精益预算台账」，12月18日 18:00 截止。 秘 秘书 10:24 新任务：「整理两水供电所12月成本工程验收资料」，今天 17:00 截止。 秘 秘书 10:24 新任务：「2026年一季度预算执行分析」，12月22日 18:00 截止。 秘 秘书 10:26 「更新何店供电所精益预算台账」已逾期 1 天。要我先帮你起个草稿吗？ 12月23日 星期三 管 17:27 你 查一下我的待办 秘 秘书 17:27 待办 我的待办 管 20:45 你 工单 833 现在什么状态 秘 秘书 20:45 你指的是工单 833「新屋4#变压器_10KV线路下存在树障」，当前状态 审核通过，待施工(3)。本次只读查询，没有做任何修改。 管 20:45 你 刚才那个工单现在什么状态 秘 秘书 20:45 你指的是工单 833「新屋4#变压器_10KV线路下存在树障」，当前状态 审核通过，待施工(3)。本次只读查询，没有做任何修改。 管 20:46 你 那个改一下 秘 秘书 20:46 你指的是工单 833。要把它改成什么状态？支持：3 审核通过待施工、6 施工中、7 施工完成待验收、10 验收完成。本次没有做任何修改。",
+  "after": {
+    "convId": 1,
+    "lastSeq": 116,
+    "summary": {
+      "text": "【较早对话摘要（仅由原始消息压缩，覆盖到第 110 条，共 7 条；最近 6 条保留原文）】\n关键事实（按时间，直接摘录）：\n- [第1条·秘书] 新任务：「核对三河村1台区状态为7的工单」，12月25日 18:00 截止。\n- [第2条·秘书] 新任务：「更新何店供电所精益预算台账」，12月18日 18:00 截止。\n- [第3条·秘书] 新任务：「整理两水供电所12月成本工程验收资料」，今天 17:00 截止。\n- [第4条·秘书] 新任务：「2026年一季度预算执行分析」，12月22日 18:00 截止。\n- [第5条·秘书] 「更新何店供电所精益预算台账」已逾期 1 天。要我先帮你起个草稿吗？\n- [第109条·用户] 查一下我的待办\n- [第110条·秘书] 你目前没有未完成的待办，记录是 0 条。\n较早近况：\n- [第2条·秘书] 新任务：「更新何店供电所精益预算台账」，12月18日 18:00 截止。\n- [第3条·秘书] 新任务：「整理两水供电所12月成本工程验收资料」，今天 17:00 截止。\n- [第4条·秘书] 新任务：「2026年一季度预算执行分析」，12月22日 18:00 截止。\n- [第5条·秘书] 「更新何店供电所精益预算台账」已逾期 1 天。要我先帮你起个草稿吗？\n- [第109条·用户] 查一下我的待办\n- [第110条·秘书] 你目前没有未完成的待办，记录是 0 条。\n实体：日期 12月25日、12月18日、12月22日",
+      "to_seq": 110,
+      "from_seq": 1,
+      "message_count": 7,
+      "updated_at": "2026-12-23T20:46:08.637889+08:00"
+    }
+  },
+  "endedAt": "2026-12-23T12:46:09.430Z",
+  "fix": {
+    "env": {
+      "8202": "ENV-06 重启加载 S16-FIX（health 200、office tables=38）",
+      "11999": "生产库版（833=3、888091=3）",
+      "ad_new_before": "conv1 last_seq=110、消息 23、action_run max=56、action_gate max=273、qa.agent_run=1、conversation_summary=0"
+    },
+    "runs": [
+      {
+        "run_id": "490a9029-cee7-4c26-bb04-66d89bd2462e",
+        "route_code": "CTX-REFERENCE",
+        "intent_code": "conversation.reference",
+        "chosen": {
+          "kind": "entity",
+          "entity_kind": "work_order",
+          "id": "833",
+          "label": "工单 833"
+        },
+        "tools": [
+          {
+            "name": "workorder.get",
+            "args": {
+              "id": 833
+            }
+          }
+        ],
+        "toolResults": [
+          {
+            "is_error": false,
+            "result": "{\"status\": \"success\", \"workStatus\": 3, \"workName\": \"新屋4#变压器_10KV线路下存在树障\"}"
+          }
+        ],
+        "answer": "你指的是工单 833「新屋4#变压器_10KV线路下存在树障」，当前状态 审核通过，待施工(3)。本次只读查询，没有做任何修改。",
+        "status": "done",
+        "ms": 5539
+      },
+      {
+        "run_id": "c9c6f849-6c49-4a84-828d-28112fc8f481",
+        "route_code": "CTX-REFERENCE",
+        "intent_code": "conversation.reference",
+        "chosen": {
+          "kind": "entity",
+          "entity_kind": "work_order",
+          "id": "833",
+          "label": "工单 833"
+        },
+        "tools": [
+          {
+            "name": "workorder.get",
+            "args": {
+              "id": 833
+            }
+          }
+        ],
+        "toolResults": [
+          {
+            "is_error": false,
+            "result": "{\"status\": \"success\", \"workStatus\": 3, \"workName\": \"新屋4#变压器_10KV线路下存在树障\"}"
+          }
+        ],
+        "answer": "你指的是工单 833「新屋4#变压器_10KV线路下存在树障」，当前状态 审核通过，待施工(3)。本次只读查询，没有做任何修改。",
+        "status": "done",
+        "ms": 4842
+      },
+      {
+        "run_id": "9fc24d27-d361-44fa-b4a9-b8b71c2f8b32",
+        "route_code": "CTX-REFERENCE",
+        "intent_code": "conversation.reference",
+        "chosen": {
+          "kind": "entity",
+          "entity_kind": "work_order",
+          "id": "833",
+          "label": "工单 833"
+        },
+        "tools": [],
+        "toolResults": [],
+        "answer": "你指的是工单 833。要把它改成什么状态？支持：3 审核通过待施工、6 施工中、7 施工完成待验收、10 验收完成。本次没有做任何修改。",
+        "status": "done",
+        "ms": 1430
+      }
+    ],
+    "messages": [
+      {
+        "id": 695,
+        "seq": 111,
+        "role": "human",
+        "text": "工单 833 现在什么状态"
+      },
+      {
+        "id": 696,
+        "seq": 112,
+        "role": "bot",
+        "text": "你指的是工单 833「新屋4#变压器_10KV线路下存在树障」，当前状态 审核通过，待施工(3)。本次只读查询，没有做任何修改。",
+        "run_id": "490a9029-cee7-4c26-bb04-66d89bd2462e"
+      },
+      {
+        "id": 697,
+        "seq": 113,
+        "role": "human",
+        "text": "刚才那个工单现在什么状态"
+      },
+      {
+        "id": 698,
+        "seq": 114,
+        "role": "bot",
+        "text": "你指的是工单 833「新屋4#变压器_10KV线路下存在树障」，当前状态 审核通过，待施工(3)。本次只读查询，没有做任何修改。",
+        "run_id": "c9c6f849-6c49-4a84-828d-28112fc8f481"
+      },
+      {
+        "id": 699,
+        "seq": 115,
+        "role": "human",
+        "text": "那个改一下"
+      },
+      {
+        "id": 700,
+        "seq": 116,
+        "role": "bot",
+        "text": "你指的是工单 833。要把它改成什么状态？支持：3 审核通过待施工、6 施工中、7 施工完成待验收、10 验收完成。本次没有做任何修改。",
+        "run_id": "9fc24d27-d361-44fa-b4a9-b8b71c2f8b32"
+      }
+    ],
+    "db": {
+      "action_run": {
+        "before_max": 56,
+        "new_ids": [
+          58,
+          59
+        ],
+        "note": "均为 workorder.get 只读 success；无 #57；无任何写动作",
+        "rows": [
+          {
+            "id": 58,
+            "action_id": "workorder.get",
+            "status": "success",
+            "created_at": "2026-12-23 20:45:47"
+          },
+          {
+            "id": 59,
+            "action_id": "workorder.get",
+            "status": "success",
+            "created_at": "2026-12-23 20:45:55"
+          }
+        ]
+      },
+      "action_gate": {
+        "before_max": 273,
+        "new_max": 287,
+        "new_ids": "274-287（14 条，仅 #58/#59 两次只读调用：permission/rule/execute/result/audit passed，current_state/preview_confirmed skipped）"
+      },
+      "qa_agent_run": {
+        "before_count": 1,
+        "after_count": 4,
+        "new_ids": [
+          "490a9029-cee7-4c26-bb04-66d89bd2462e",
+          "c9c6f849-6c49-4a84-828d-28112fc8f481",
+          "9fc24d27-d361-44fa-b4a9-b8b71c2f8b32"
+        ],
+        "note": "3 条均为 conversation.reference / CTX-REFERENCE；前两条 tool_names=[\"workorder.get\"]，第三条无工具调用"
+      },
+      "conversation_summary": {
+        "before": 0,
+        "after": 1,
+        "id_conv": 1,
+        "to_seq": 110,
+        "note": "补测中 /api/office/conversation/current 触发自动摘要（20:46:05 写入），待 CLEAN-03 清理"
+      },
+      "notifications": 0,
+      "chat_task": 0,
+      "case_run": 0,
+      "chat_action_draft": 0,
+      "after": {
+        "conv1_last_seq": 116,
+        "msg_count": 29,
+        "new_messages": 6
+      }
+    },
+    "verdict": {
+      "turn1": "通过：只读回读 workorder.get → 答 833 当前 审核通过，待施工(3)，无修改",
+      "turn2": "通过：「刚才那个工单」对齐到工单 833，同一只读回答",
+      "turn3": "通过：缺目标状态 → 反问「要把它改成什么状态？」，无确认单/写调用/「请补充：指标」",
+      "ui": "三轮均无「确认提交」按钮（confirmBtn=0），右侧「待你确认 0」"
+    },
+    "shots": [
+      "S16-03-fix-status.png",
+      "S16-04-fix-clarify.png"
+    ]
+  }
+}

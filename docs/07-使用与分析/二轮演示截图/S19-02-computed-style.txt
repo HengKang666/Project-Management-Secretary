@@ -1,0 +1,31 @@
+{
+  "home": {
+    "body": {
+      "sel": "body",
+      "fontSize": "15px",
+      "fontFamily": "\"Noto Sans SC\", \"Microsoft YaHei\", \"PingFang SC\", \"Hiragino Sans GB\", \"Segoe UI\", Arial, sans-serif",
+      "color": "rgb(26, 36, 33)",
+      "bg": "rgb(242, 244, 239)"
+    },
+    "textarea": {
+      "sel": "textarea",
+      "fontSize": "18px",
+      "fontFamily": "\"Noto Sans SC\", \"Microsoft YaHei\", \"PingFang SC\", \"Hiragino Sans GB\", Arial, sans-serif",
+      "color": "rgb(26, 36, 33)",
+      "bg": "rgba(0, 0, 0, 0)"
+    },
+    "h1": {
+      "sel": "h1",
+      "fontSize": "46px",
+      "fontFamily": "\"Noto Serif SC\", \"Songti SC\", SimSun, STSong, serif",
+      "color": "rgb(26, 36, 33)",
+      "bg": "rgba(0, 0, 0, 0)"
+    },
+    "btn": null,
+    "docOverflow": 0,
+    "fonts": [
+      "Noto Serif SC"
+    ]
+  },
+  "overflow1024": 0
+}

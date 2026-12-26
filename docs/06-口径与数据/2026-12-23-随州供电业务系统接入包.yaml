@@ -1,0 +1,547 @@
+# ============================================================================
+# 随州供电业务系统 · 真实接入包（二轮 AP-02，按 RECON-01 校正）
+# 生成/校对依据：reports/2026-12-23-round2/tickets/RECON-01.md
+# 要点：
+#   - 改工单状态接口：POST /api/power/workOrder/updateStatus（query id、workStatus，无 body）；
+#     不要用 /power/workOrder/update（全量，会清空成本明细）。平台工具 action_id=workorder.update
+#     已指向 updateStatus；包内 cases 的 write.action_id 用平台动作 workorder.update。
+#   - 状态枚举（业务表 WorkStatusEnum）：0 草稿、1 提交审核、2 审核中、3 审核通过待施工、4 已驳回、
+#     5 已取消、6 施工中、7 施工完成待验收、9 已修改待重新提交、10 验收完成；没有“已处理”。
+#     演示口令“改成已处理”由事项同义词映射到 6（施工中）；7 会生成验收任务，演示避免用。
+#   - AI 表在 ai_data 库（t_power_ai_work_order 等），dlj_data 里是旧镜像；业务表有 deleted_flag/
+#     create_time，AI 表无、状态为粗粒度 0/2/3/NULL；两套状态不要混用。
+#   - 工单 888091（SIM 模拟，新城供电所，当前 3）可 3→6→3 还原；本包仅只读导入，不调用写接口。
+#   - 凭证：connections 只写 credential_ref SUZHOU_DB_RO（两个 MySQL 连接共用）；演示上传时在
+#     凭证栏填一次数据库 DSN（来自现有可用只读/业务只读连接），不写入本文件、不回显。
+#   - 文档：docs 已对齐 KB-01 入库的三份校正版文档：知识库 id=23「随州供电业务知识库（校正版）」，
+#     文档 id=33/34/35；文件在 docs/07-使用与分析/2026-12-23-随州知识库校正版/。
+# ============================================================================
+package_version: 1
+system:
+  code: suizhou
+  name: 随州供电业务系统
+  owner: admin
+  description: 随州供电业务系统（本地 11999 接口 + MySQL dlj_data/ai_data 只读）；真实接入包，按 RECON-01 校正。
+  env: prod
+connections:
+- key: api
+  type: http
+  base_url: http://127.0.0.1:11999
+  test_path: /api/doc.html
+  auth:
+    mode: user_sso
+    provider: suizhou
+  timeout_s: 10
+- key: db_dlj
+  type: mysql
+  host: 47.121.183.81
+  port: 3306
+  database: dlj_data
+  readonly: true
+  credential_ref: SUZHOU_DB_RO
+- key: db_ai
+  type: mysql
+  host: 47.121.183.81
+  port: 3306
+  database: ai_data
+  readonly: true
+  credential_ref: SUZHOU_DB_RO
+apis:
+- key: workorder.get
+  name: 查询工单
+  method: POST
+  path: /power/workOrder/get
+  mode: read
+  connection: api
+  object: work_order
+  input:
+    params_in: query
+    properties:
+      id:
+        type: integer
+        required: true
+  output:
+    wrapper: ResponseDTO
+    data: PowerWorkOrderVO
+    properties:
+      id:
+        type: integer
+      workCode:
+        type: string
+      workName:
+        type: string
+      workStatus:
+        type: integer
+      powerCompanyId:
+        type: integer
+      powerCompanyName:
+        type: string
+      supplyCompanyName:
+        type: string
+      powerAreaId:
+        type: integer
+      powerAreaName:
+        type: string
+      powerLineId:
+        type: integer
+      powerLineName:
+        type: string
+      applicantId:
+        type: integer
+      applicantNo:
+        type: string
+      applicantName:
+        type: string
+      projectType:
+        type: string
+      workType:
+        type: string
+      workLevel:
+        type: string
+      budgetTotal:
+        type: number
+      budgetEngineering:
+        type: number
+      budgetMaterial:
+        type: number
+      deletedFlag:
+        type: integer
+      createTime:
+        type: string
+      updateTime:
+        type: string
+      approvalStatus:
+        type: integer
+      flowStatus:
+        type: integer
+      currentNodeName:
+        type: string
+      currentTaskId:
+        type: integer
+      acceptanceList:
+        type: array
+  description: PowerWorkOrderController.get；@NoNeedLogin，query 参数 id，返回 ResponseDTO<PowerWorkOrderVO>（72 字段，含嵌套数组）。
+- key: workorder.updateStatus
+  name: 修改工单状态
+  method: POST
+  path: /power/workOrder/updateStatus
+  mode: write
+  connection: api
+  object: work_order
+  risk: L2
+  confirm: true
+  input:
+    params_in: query
+    properties:
+      id:
+        type: integer
+        required: true
+      workStatus:
+        type: integer
+        required: true
+        enum:
+        - 0
+        - 1
+        - 2
+        - 3
+        - 4
+        - 5
+        - 6
+        - 7
+        - 9
+        - 10
+  output:
+    wrapper: ResponseDTO
+    data: String
+    properties:
+      code:
+        type: integer
+      msg:
+        type: string
+  description: 只改 work_status 的专用接口（query 参数 id/workStatus，无 body）。不要用 /power/workOrder/update（全量、会清空成本明细）。平台已登记动作 action_id=workorder.update 指向本接口。
+- key: budgetExecution.dashboard
+  name: 预算执行看板
+  method: GET
+  path: /power/budgetExecution/dashboard
+  mode: read
+  connection: api
+  object: budget_exec
+  input:
+    params_in: query
+    properties:
+      year:
+        type: integer
+        required: false
+      countyCompanyId:
+        type: integer
+        required: false
+      powerStationId:
+        type: integer
+        required: false
+  output:
+    wrapper: ResponseDTO
+    description: 年度预算与项目执行统计（按账号数据权限；字段以真实接口响应为准，本包未硬编码未核对字段）。
+  description: 预算执行年度统计；执行预算口径按后端实现（3/6/7/10 等，详见校正版预算口径文档）。
+tables:
+- name: t_power_work_order
+  connection: db_dlj
+  schema: dlj_data
+  object: work_order
+  time_field: create_time
+  org_fields:
+    station: power_company_id
+  description: 随州业务工单主表（dlj_data）：状态按 WorkStatusEnum 0..10；deleted_flag='0' 有效；时间口径 create_time；该表只有供电所字段 power_company_id（varchar），无县字段。
+- name: t_power_company_budget_result
+  connection: db_dlj
+  schema: dlj_data
+  object: budget_result
+  time_field: year
+  org_fields:
+    station: power_station_id
+    county: county_company_id
+  description: 随州预算分配结果（dlj_data）：deleted_flag=0 有效；年度 year；组织字段 county_company_id/power_station_id；金额 budget_amount。
+- name: t_power_ai_work_order
+  connection: db_ai
+  schema: ai_data
+  object: ai_work_order
+  time_field: year
+  org_fields:
+    station: power_station_id
+    county: county_company_id
+  description: 随州 AI 工单镜像（ai_data，当前有效；非 dlj_data 旧镜像）：work_status 为粗粒度 0/2/3/NULL，无 deleted_flag、无 create_time；年度 year；不与业务表 0..10 状态混用。
+metrics:
+- code: wo_count
+  name: 工单数
+  formula: count(id)
+  table: t_power_work_order
+  dimensions:
+  - work_status
+  - power_company_id
+  - project_type
+  time_field: create_time
+  filters:
+  - field: deleted_flag
+    op: '='
+    value: '0'
+  unit: 个
+  synonyms:
+  - 工单数量
+  owner: admin
+  definition: 统计周期内随州业务工单表 t_power_work_order 未删除（deleted_flag='0'）的工单数；时间口径 create_time；状态口径为业务 WorkStatusEnum 0..10（不混用 AI 粗粒度状态）。
+- code: wo_budget_total
+  name: 工单预算合计
+  formula: sum(budget_total)
+  table: t_power_work_order
+  dimensions:
+  - work_status
+  - power_company_id
+  - project_type
+  time_field: create_time
+  filters:
+  - field: deleted_flag
+    op: '='
+    value: '0'
+  unit: 元
+  synonyms:
+  - 工单预算总额
+  owner: admin
+  definition: 统计周期内随州业务工单表 t_power_work_order 未删除工单的预算总额（budget_total 合计）；时间口径 create_time。
+- code: budget_amount_total
+  name: 预算金额合计
+  formula: sum(budget_amount)
+  table: t_power_company_budget_result
+  dimensions:
+  - county_company_id
+  - power_station_id
+  - county_company_name
+  time_field: year
+  filters:
+  - field: deleted_flag
+    op: '='
+    value: 0
+  unit: 元
+  synonyms:
+  - 预算合计
+  - 预算金额
+  owner: admin
+  definition: 统计年度内随州预算结果表 t_power_company_budget_result 未删除（deleted_flag=0）的预算金额合计（budget_amount）；时间口径 year。
+- code: ai_wo_count
+  name: AI 工单数
+  formula: count(id)
+  table: t_power_ai_work_order
+  dimensions:
+  - work_status
+  - county_company_id
+  - power_station_id
+  - work_type
+  time_field: year
+  filters: []
+  unit: 个
+  synonyms:
+  - AI 镜像工单数
+  owner: admin
+  definition: 统计年度内随州 AI 工单镜像表 ai_data.t_power_ai_work_order 的工单数；work_status 为粗粒度 0/2/3/NULL，该表无 deleted_flag、无 create_time；时间口径 year。
+cases:
+- code: workorder.update
+  name: 工单状态变更
+  description: 修改随州业务系统工单状态：核对身份权限、查工单现状、校验目标状态，生成确认单后由本人确认提交。
+  system: suizhou
+  trigger:
+    examples:
+    - 帮我改下工单状态
+    - 把工单 888091 改成已处理
+    - 把工单888091改成施工中
+    - 把工单101的状态改成验收完成
+    - 修改工单状态
+    - 工单状态改一下
+    keywords:
+    - word: 改工单
+      weight: 4
+    - word: 修改工单
+      weight: 4
+    - word: 改下工单
+      weight: 4
+    regex:
+    - 工单.{0,8}状态.{0,8}(?:改|修改|调整|变更)
+    - (?:改|修改|调整|变更).{0,6}工单.{0,8}状态
+    - '工单号?\s*\d{1,12}\s*(?:改成|改为|改到|改一下|改下|修改)\s*(?:已处理|处理中|施工中|施工完成|待施工|审核通过|待验收)'
+  slots:
+  - key: work_order_id
+    label: 工单编号
+    type: integer
+    required: true
+    ask: 要改哪一条工单？请提供工单编号（例如：101）。
+    aliases:
+    - 工单编号
+    - 工单号
+    - 工单ID
+    - 工单id
+    - 编号
+    patterns:
+    - (?:工单|编号|#|＃)\s*[#＃:=：]?\s*(\d{1,12})
+    - '#\s*(\d{1,12})'
+    bare_number: true
+  - key: target_status
+    label: 目标状态
+    type: integer
+    required: true
+    ask: 要把工单改成什么状态？支持：3 审核通过待施工、6 施工中、7 施工完成待验收、10 验收完成。
+    synonyms:
+      审核通过待施工: 3
+      审核通过: 3
+      待施工: 3
+      待处理: 3
+      未处理: 3
+      未施工: 3
+      施工中: 6
+      处理中: 6
+      已处理: 6
+      处理完成: 6
+      施工完成待验收: 7
+      施工完成: 7
+      已完工: 7
+      完工: 7
+      待验收: 7
+      验收完成: 10
+      验收通过: 10
+      已完成: 10
+      完成: 10
+    patterns:
+    - (?:状态|workStatus)\s*[:：=]?\s*(\d{1,2})
+    - (?:改成|改为|变更为)\s*(\d{1,2})
+    bare_synonym: true
+  - key: reason
+    label: 变更原因
+    type: string
+    required: true
+    ask: 变更原因是什么？（会记入确认单与审计，不修改原因可回复「无」。）
+    aliases:
+    - 变更原因
+    - 原因
+    - 理由
+  identity:
+    tell: true
+    function: office.module.action
+  knowledge:
+  - query: 工单 状态 变更 验收 流程 规定
+    top_k: 3
+    required: false
+  read:
+    action_id: workorder.get
+    params:
+      id: '{work_order_id}'
+  validate:
+  - type: in
+    field: target_status
+    values:
+    - 3
+    - 6
+    - 7
+    - 10
+    message: 目标状态只能是 3 审核通过待施工、6 施工中、7 施工完成待验收、10 验收完成。
+  - type: changed
+    field: target_status
+    current_field: current_status
+    message: 工单当前已是这个状态，无需修改。
+  - type: transition
+    field: target_status
+    value: 6
+    current_field: current_status
+    current_in:
+    - 3
+    - 6
+    message: 只有审核通过待施工（3）或施工中（6）的工单才能改成施工中（6）。
+  - type: transition
+    field: target_status
+    value: 7
+    current_field: current_status
+    current_in:
+    - 6
+    - 7
+    message: 只有施工中（6）的工单才能改成施工完成待验收（7）。
+  write:
+    action_id: workorder.update
+    params:
+      id: '{work_order_id}'
+      workStatus: '{target_status}'
+  confirm:
+    title: 修改工单状态确认单
+    key_fields:
+    - key: work_order_id
+      label: 工单编号
+      template: '{work_order_id}'
+    - key: work_order_name
+      label: 工单名称
+      template: '{work_order_name}'
+    - key: current_status_text
+      label: 当前状态
+      template: '{current_status_text}（{current_status}）'
+    - key: target_status_text
+      label: 目标状态
+      template: '{target_status_text}（{target_status}）'
+    sections:
+    - title: 改前改后
+      items:
+      - label: 改前
+        template: '{current_status_text}（{current_status}）'
+      - label: 改后
+        template: '{target_status_text}（{target_status}）'
+      - label: 变更原因
+        template: '{reason}'
+    - title: 工单信息
+      items:
+      - label: 工作编号
+        template: '{work_code}'
+      - label: 供电所
+        template: '{power_company_name}'
+      - label: 台区/线路
+        template: '{area_name}'
+      - label: 申请人
+        template: '{applicant_name}'
+      - label: 预算总额
+        template: '{budget_total}'
+    - title: 办理说明
+      items:
+      - label: 将调用接口
+        text: workorder.update（工单状态修改，只动 work_status）
+      - label: 影响范围
+        text: 仅工单 {work_order_id}
+      - label: 提交方式
+        text: 本人确认后由平台代调业务接口，提交后不可撤销
+    warnings:
+    - 本次提交经本人确认后立即调用随州写接口；平台不提供撤销/回滚入口，审计留痕。
+    - 随州业务接口允许在规则范围内再次发起“改回”（如 6→3），那将是另一次经本人确认的写操作；目标 7 会生成验收任务。
+    - 确认后才调用写接口；不确认不会修改任何数据。
+    reversible_text: 平台本次提交不可撤销、不回滚；如需改回，请在业务允许范围内再次发起一次经本人确认的写入（审计留痕）。
+  follow_up:
+    note: 提交成功后回读工单状态并回执
+    read:
+      action_id: workorder.get
+      params:
+        id: '{work_order_id}'
+    expect:
+      field: workStatus
+      equals: '{target_status}'
+rules: []
+permissions:
+  functions:
+  - role: user
+    function: office.module.data_query
+    allowed: true
+  - role: user
+    function: office.module.analysis
+    allowed: true
+  - role: user
+    function: office.module.action
+    allowed: true
+  data_policies:
+  - subject_type: role
+    subject_value: admin
+    table: t_power_work_order
+    scope_kind: all
+  - subject_type: role
+    subject_value: admin
+    table: t_power_company_budget_result
+    scope_kind: all
+  - subject_type: role
+    subject_value: admin
+    table: t_power_ai_work_order
+    scope_kind: all
+  - subject_type: user
+    subject_value: sz010
+    table: t_power_work_order
+    scope_kind: org
+  - subject_type: user
+    subject_value: sz010
+    table: t_power_company_budget_result
+    scope_kind: org
+  - subject_type: user
+    subject_value: sz010
+    table: t_power_ai_work_order
+    scope_kind: org
+  - subject_type: user
+    subject_value: xgsyjb003
+    table: t_power_company_budget_result
+    scope_kind: unit
+  - subject_type: user
+    subject_value: xgsyjb003
+    table: t_power_ai_work_order
+    scope_kind: unit
+acceptance_questions:
+- scope: metric
+  ref: wo_count
+  question: 2026 年随州业务工单数是多少？
+  expected:
+    query:
+      period: '2026'
+    expect:
+      value: 1225
+- scope: metric
+  ref: budget_amount_total
+  question: 2026 年随州预算金额合计是多少？
+  expected:
+    query:
+      period: '2026'
+    expect:
+      value: 27500000.0
+- scope: metric
+  ref: ai_wo_count
+  question: 2026 年随州 AI 工单数是多少？
+  expected:
+    query:
+      period: '2026'
+    expect:
+      value: 1150
+docs:
+- name: 随州工单管理流程与状态规则（校正版）
+  path: docs/07-使用与分析/2026-12-23-随州知识库校正版/随州工单管理流程与状态规则（校正版）.md
+  kind: process
+  description: 知识库 id=23「随州供电业务知识库（校正版）」，文档 id=33。以 PowerWorkOrderController/WorkStatusEnum 为准：改状态用 POST /api/power/workOrder/updateStatus（query id/workStatus）；状态 0..10 无“已处理”，演示映射到 6 施工中；7 会生成验收任务应避免；update 全量会清空成本明细。
+- name: 随州工单接口说明（校正版）
+  path: docs/07-使用与分析/2026-12-23-随州知识库校正版/随州工单接口说明（校正版）.md
+  kind: process
+  description: 知识库 id=23「随州供电业务知识库（校正版）」，文档 id=34。工单接口真实签名：POST /api/power/workOrder/get（query id，匿名可读）与 POST /api/power/workOrder/updateStatus（query id/workStatus，无 body）；不要用 update 改状态（会清空成本明细）。
+- name: 随州工单与预算统计口径（校正版）
+  path: docs/07-使用与分析/2026-12-23-随州知识库校正版/随州工单与预算统计口径（校正版）.md
+  kind: process
+  description: 知识库 id=23「随州供电业务知识库（校正版）」，文档 id=35。dlj_data 业务表（t_power_work_order 有 deleted_flag/create_time、状态 0..10）vs ai_data AI 表（t_power_ai_work_order 在 ai_data，无 deleted_flag/create_time，状态粗粒度 0/2/3/NULL）；dlj_data 中是旧镜像。预算执行口径 3/6/7/10 见该文档。

@@ -1,0 +1,151 @@
+/* UI-03：任务详情页 / 事项确认单页。只补 design-system.css 未覆盖的细节，不改设计 token。 */
+
+.ui03-state {
+  padding: 40px 0;
+}
+.ui03-state-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.ui03-chev {
+  font-size: 11px;
+  color: var(--ink-4);
+}
+.ui03-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  margin-bottom: 10px;
+  border: 0;
+  background: none;
+  font-size: 14px;
+  cursor: pointer;
+}
+.ui03-danger-text {
+  color: var(--cinnabar-ink);
+}
+.ui03-muted {
+  color: var(--ink-3);
+}
+.ui03-tag-inline {
+  display: inline-block;
+  margin-left: 8px;
+  height: 22px;
+  padding: 0 7px;
+  font-size: 13px;
+  line-height: 22px;
+}
+.ui03-related .related-row .v {
+  flex: 1;
+}
+.ui03-files {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+.ui03-receipt-form > label {
+  display: block;
+  margin-bottom: 6px;
+}
+.ui03-textarea {
+  display: block;
+  width: 100%;
+  min-height: 92px;
+  padding: 10px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 15px;
+  line-height: 1.65;
+  resize: vertical;
+}
+.ui03-textarea:focus {
+  outline: none;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px rgba(14, 79, 69, 0.12);
+}
+.ui03-form-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+.ui03-ask-form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ui03-ask-form .input {
+  flex: 1;
+  min-width: 0;
+  height: 38px;
+  padding: 0 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 9px;
+  background: #fff;
+  color: var(--ink);
+  font-size: 14px;
+}
+.ui03-ask-form .input:focus {
+  outline: none;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px rgba(14, 79, 69, 0.12);
+}
+.ui03-ask-form .btn {
+  flex: none;
+}
+.ui03-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+.ui03-sections-wrap {
+  margin: 10px 0 18px;
+}
+.ui03-section {
+  margin-bottom: 12px;
+}
+.ui03-section:last-child {
+  margin-bottom: 0;
+}
+.ui03-section .section-title-sm {
+  margin-bottom: 8px;
+}
+.ui03-receipt-result {
+  margin-top: 12px;
+}
+.ui03-receipt-result .k {
+  font-size: 13px;
+  color: var(--ink-3);
+}
+.ui03-receipt-result pre {
+  margin-top: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-2);
+  font-size: 13px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 220px;
+  overflow: auto;
+}
+.tl-mark.danger {
+  background: var(--cinnabar-soft);
+  color: var(--cinnabar-ink);
+}

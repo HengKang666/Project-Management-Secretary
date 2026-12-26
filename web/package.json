@@ -6,7 +6,31 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "preview": "vite preview --port 5173"
+    "preview": "vite preview --port 5173",
+    "e2e": "node e2e/flow.mjs",
+    "e2e:w70": "node e2e/w70-advice.mjs",
+    "e2e:t1": "node e2e/t1-secretary.mjs",
+    "e2e:w79": "node e2e/w79-interact.mjs",
+    "e2e:w101": "node e2e/w101-attach.mjs",
+    "e2e:w104": "node e2e/w104-citations.mjs",
+    "e2e:w107": "node e2e/w107-receipt.mjs",
+    "e2e:w111": "node e2e/w111-qa.mjs",
+    "e2e:w113": "node e2e/w113-events.mjs",
+    "e2e:w133": "node e2e/w133-preview.mjs",
+    "e2e:w137": "node e2e/w137-search.mjs",
+    "e2e:w149": "node e2e/w149-actions.mjs",
+    "e2e:w152": "node e2e/w152-rules.mjs",
+    "e2e:fnd02": "node e2e/fnd02-shell.mjs",
+    "e2e:ui02a": "node e2e/ui02a-deeplink.mjs",
+    "e2e:ui03a": "node e2e/ui03a-confirm.mjs",
+    "e2e:ui02c": "node e2e/ui02c-feedback.mjs",
+    "e2e:ui03b": "node e2e/ui03b-act01.mjs",
+    "e2e:ui01": "node e2e/ui01-home.mjs",
+    "e2e:ui01b": "node e2e/ui01b-secretary.mjs",
+    "e2e:ui05": "node e2e/ui05-collab.mjs",
+    "e2e:ui02b": "node e2e/ui02b-secretary.mjs",
+    "e2e:qafix04": "node e2e/qafix04-confirm-chat.mjs",
+    "e2e:uipolish01": "node e2e/ui-polish01-diff.mjs"
   },
   "dependencies": {
     "@ant-design/icons": "^5.6.1",
@@ -22,6 +46,7 @@
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
     "@vitejs/plugin-react": "^4.3.4",
+    "playwright": "^1.65.2",
     "typescript": "^5.6.3",
     "vite": "^5.4.11"
   }

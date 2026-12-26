@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
@@ -12,6 +13,7 @@ from app.agent import db, runtime, session as sess, trace
 from app.core.deps import CurrentActor, get_current_actor, require_permission
 
 router = APIRouter(tags=["智能体"])
+logger = logging.getLogger(__name__)
 
 # 身份/默认风格/工具开关/技能范围决定全站行为，2026-12-03 起仅管理员（`agent:config`）
 _CFG_GATE = [Depends(require_permission('agent:config'))]
@@ -25,6 +27,7 @@ def _ensure() -> None:
         return
     try:
         db.ensure()
+        db.ensure_indexes()
         _ensured = True
     except Exception as exc:                       # noqa: BLE001
         print('[agent] 建表失败（继续跑，可能表已存在）：%s' % str(exc)[:200], flush=True)
@@ -34,6 +37,8 @@ class RunIn(BaseModel):
     text: str = ''
     session_id: str | None = None
     file_ids: list[str] = []
+    # 今日待办点进来的那条：{"kind": "alert"|"task", "id": 12}
+    todo_ref: dict | None = None
 
 
 class StopIn(BaseModel):
@@ -52,7 +57,7 @@ async def run(body: RunIn, actor: CurrentActor = Depends(get_current_actor)):
             async for ev in runtime.run_stream(user_id=uid, text=body.text,
                                                session_id=body.session_id,
                                                file_ids=list(body.file_ids or []),
-                                               actor=actor):
+                                               actor=actor, todo_ref=body.todo_ref):
                 yield 'event: %s\ndata: %s\n\n' % (
                     ev.get('type', 'message'), json.dumps(ev, ensure_ascii=False, default=str))
         except Exception as exc:                   # noqa: BLE001
@@ -67,6 +72,13 @@ async def run(body: RunIn, actor: CurrentActor = Depends(get_current_actor)):
 @router.post('/agent/stop', summary='停止一轮')
 async def stop(body: StopIn, actor: CurrentActor = Depends(get_current_actor)):
     runtime.stop(body.run_id)
+    try:
+        from app.office import feedback_events as FE
+
+        FE.record_cancel(actor, run_id=body.run_id, payload={'source_kind': 'stop'},
+                         context={'route': 'agent'}, channel='im', dedupe_minutes=10)
+    except Exception as exc:                        # noqa: BLE001 - 埋点失败不挡停止
+        logger.warning('agent_stop_feedback_failed run=%s: %s', body.run_id, exc)
     return {'ok': True}
 
 

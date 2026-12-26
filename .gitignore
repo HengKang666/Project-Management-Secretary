@@ -74,3 +74,6 @@ server/.tmp/
 # 引导配置含现场库口令，只留示例文件入库
 config/site.json
 config/site.json.tmp
+
+# 本地临时目录（脚本/安装包/探测产物），不入库
+.tmp/

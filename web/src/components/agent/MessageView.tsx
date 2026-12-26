@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
-import { Button, Spin, Typography } from 'antd'
+import { Button, Popover, Spin, Typography } from 'antd'
 import {
   CheckCircleFilled, CloseCircleFilled, DownOutlined, FileExcelOutlined, FilePdfOutlined,
   FilePptOutlined, FileTextOutlined, RightOutlined,
 } from '@ant-design/icons'
 import { msText, sizeText, TOOL_LABEL, type FilePart, type Msg, type Part, type ToolPart } from './types'
+import { citationsOf, type Citation } from './citations'
 
 const mono: React.CSSProperties = {
   fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
@@ -97,7 +98,86 @@ function FileCard({ f }: { f: FilePart }) {
   )
 }
 
-function Groups({ parts }: { parts: Part[] }) {
+function CiteCard({ c, onOpenDoc }: { c: Citation; onOpenDoc: (c: Citation) => void }) {
+  return (
+    <div style={{ maxWidth: 360 }}>
+      <div style={{ fontWeight: 600, fontSize: 13 }}>{c.doc_name}</div>
+      {c.heading_path ? (
+        <div style={{ fontSize: 12, color: '#8c8c8c', margin: '2px 0 6px' }}>{c.heading_path}</div>
+      ) : null}
+      {c.snippet ? (
+        <div style={{ fontSize: 12, color: '#444', maxHeight: 150, overflow: 'auto', whiteSpace: 'pre-wrap', lineHeight: 1.7 }}>
+          {c.snippet}
+        </div>
+      ) : null}
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 8 }}>
+        <span style={{ fontSize: 11, color: '#bbb' }}>第 {c.version_no || 1} 版</span>
+        <Button size="small" type="link" style={{ padding: 0 }} onClick={() => onOpenDoc(c)}>
+          打开原文
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+function CiteMark({ cite, onOpenDoc }: { cite: Citation; onOpenDoc: (c: Citation) => void }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <Popover
+      open={open}
+      onOpenChange={setOpen}
+      trigger="click"
+      placement="topLeft"
+      content={
+        <CiteCard
+          c={cite}
+          onOpenDoc={(c) => {
+            setOpen(false)
+            onOpenDoc(c)
+          }}
+        />
+      }
+    >
+      <sup className="cite-mark" role="button" tabIndex={0} aria-label={`出处 ${cite.n}`}>
+        [{cite.n}]
+      </sup>
+    </Popover>
+  )
+}
+
+/** 正文里的 [n] 只有真被 citations 命中时才渲染成可点击角标 */
+function RichText({
+  text,
+  cites,
+  onOpenDoc,
+}: {
+  text: string
+  cites: Citation[]
+  onOpenDoc: (c: Citation) => void
+}) {
+  const tokens = String(text).split(/(\[\d+\])/g)
+  return (
+    <div style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word', margin: '4px 0' }}>
+      {tokens.map((seg, i) => {
+        const m = seg.match(/^\[(\d+)\]$/)
+        if (!m) return <span key={i}>{seg}</span>
+        const cite = cites.find((c) => c.n === Number(m[1]))
+        if (!cite) return <span key={i}>{seg}</span>
+        return <CiteMark key={i} cite={cite} onOpenDoc={onOpenDoc} />
+      })}
+    </div>
+  )
+}
+
+function Groups({
+  parts,
+  cites,
+  onOpenDoc,
+}: {
+  parts: Part[]
+  cites: Citation[]
+  onOpenDoc: (c: Citation) => void
+}) {
   const blocks: Array<{ type: 'tool'; items: ToolPart[] } | { type: 'one'; part: Part }> = []
   for (const p of parts) {
     const last = blocks[blocks.length - 1]
@@ -111,9 +191,7 @@ function Groups({ parts }: { parts: Part[] }) {
         if (b.type === 'tool') return <ToolGroup key={i} items={b.items} />
         const p = b.part
         if (p.kind === 'text') {
-          return p.text ? (
-            <div key={i} style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word', margin: '4px 0' }}>{p.text}</div>
-          ) : null
+          return p.text ? <RichText key={i} text={p.text} cites={cites} onOpenDoc={onOpenDoc} /> : null
         }
         return p.kind === 'file' ? <div key={i}><FileCard f={p} /></div> : null
       })}
@@ -121,10 +199,16 @@ function Groups({ parts }: { parts: Part[] }) {
   )
 }
 
-export default function MessageView({ m }: { m: Msg }) {
+export default function MessageView({
+  m,
+  onOpenDoc,
+}: {
+  m: Msg
+  onOpenDoc: (c: Citation) => void
+}) {
   if (m.role === 'user') {
     return (
-      <div style={{ display: 'flex', justifyContent: 'flex-end', margin: '10px 0' }}>
+      <div className="agent-msg" data-role="user" style={{ display: 'flex', justifyContent: 'flex-end', margin: '10px 0' }}>
         <div style={{ maxWidth: '76%', background: '#e6f4ff', borderRadius: 10, padding: '8px 12px' }}>
           <div style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{m.text}</div>
           {(m.files || []).length > 0 && (
@@ -138,10 +222,11 @@ export default function MessageView({ m }: { m: Msg }) {
       </div>
     )
   }
+  const cites = citationsOf(m)
   const hasText = m.parts.some((p) => p.kind === 'text' && p.text.trim() !== '')
   return (
-    <div style={{ margin: '10px 0', maxWidth: '86%' }}>
-      <Groups parts={m.parts} />
+    <div className="agent-msg" data-role="assistant" style={{ margin: '10px 0', maxWidth: '86%' }}>
+      <Groups parts={m.parts} cites={cites} onOpenDoc={onOpenDoc} />
       {m.status === 'running' && m.parts.length === 0 && <Spin size="small" />}
       {m.status !== 'running' && !hasText && m.parts.length === 0 && (
         <Typography.Text type="secondary" style={{ fontSize: 12 }}>（这一轮没有正文，结果看文件卡片和右栏步骤）</Typography.Text>

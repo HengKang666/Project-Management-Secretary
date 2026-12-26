@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>工作台 · 审计 · AI 办公平台 样稿</title>
+  <link rel="stylesheet" href="../assets/app.css">
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="01-home.html" aria-label="AI 办公平台 首页">
+    <span class="brand-mark">秘</span>
+    <span class="brand-name">AI 办公平台</span>
+    <span class="brand-sep"></span>
+    <span class="brand-org">随州供电</span>
+  </a>
+  <nav class="nav" aria-label="主导航">
+    <a href="01-home.html" class="">首页</a>
+    <a href="02-secretary-chat.html" class="">我的秘书</a>
+    <a href="08-systems-list.html" class="active" aria-current="page">工作台</a>
+  </nav>
+  <div class="topbar-right">
+    <button class="bell" type="button" aria-label="通知，3 条未读">
+      <span class="ic i-bell "></span>
+      <span class="badge-count">3</span>
+    </button>
+    <div class="user-chip">
+      <span class="avatar user">王</span>
+      <span class="name">王建国</span>
+      <span class="ic i-chev-d sm"></span>
+    </div>
+  </div>
+</header>
+<div class="console">
+<aside class="sidebar" aria-label="工作台导航">
+  <div class="side-group">
+    <div class="side-label">总览</div>
+    <a class="side-item" href="11-admin-dashboard.html"><span class="ic i-grid "></span><span>仪表盘</span></a>
+  </div>
+  <div class="side-group">
+    <div class="side-label">业务</div>
+    <a class="side-item" href="08-systems-list.html"><span class="ic i-folder "></span><span>业务系统</span></a>
+    <a class="side-item" href="#"><span class="ic i-task "></span><span>事项定义</span></a>
+  </div>
+  <div class="side-group">
+    <div class="side-label">数据</div>
+    <a class="side-item" href="#"><span class="ic i-db "></span><span>数据源</span></a>
+    <a class="side-item" href="#"><span class="ic i-table "></span><span>数据集与字段</span></a>
+    <a class="side-item" href="13-admin-metrics.html"><span class="ic i-chart "></span><span>指标口径</span></a>
+  </div>
+  <div class="side-group">
+    <div class="side-label">规则</div>
+    <a class="side-item" href="#"><span class="ic i-filter "></span><span>业务规则</span></a>
+    <a class="side-item" href="#"><span class="ic i-shield "></span><span>权限</span></a>
+  </div>
+  <div class="side-group">
+    <div class="side-label">运行</div>
+    <a class="side-item active" href="12-admin-audit.html" aria-current="page"><span class="ic i-list "></span><span>审计</span></a>
+    <a class="side-item" href="#"><span class="ic i-check-circle "></span><span>评测</span></a>
+    <a class="side-item" href="#"><span class="ic i-msg "></span><span>反馈与改进</span></a>
+  </div>
+  <div class="side-group">
+    <div class="side-label">系统</div>
+    <a class="side-item" href="#"><span class="ic i-users "></span><span>账号与权限</span></a>
+    <a class="side-item" href="#"><span class="ic i-upload "></span><span>配置发布</span></a>
+    <a class="side-item" href="#"><span class="ic i-settings "></span><span>系统设置</span></a>
+  </div>
+  <div class="side-foot">配置只影响平台，不改业务数据。<br><a href="#">查看操作手册</a></div>
+</aside>
+<main class="console-main">
+<div class="console-page">
+  <div class="page-head">
+    <div>
+      <h1>审计</h1>
+      <p class="page-sub">写操作、确认和配置变更都有记录，可按人、按对象回查。</p>
+    </div>
+    <div class="page-actions">
+      <button class="btn btn-secondary btn-sm" type="button"><span class="ic i-download "></span> 导出 CSV</button>
+    </div>
+  </div>
+
+  <div class="filter-bar">
+    <input class="input" placeholder="搜对象、运行号或操作人" aria-label="搜索审计">
+    <select class="select" aria-label="动作"><option>全部动作</option><option>工单状态变更</option><option>发送通知</option><option>重新扫描</option></select>
+    <select class="select" aria-label="结果"><option>全部结果</option><option>成功</option><option>失败</option></select>
+    <select class="select" aria-label="时间"><option>近 7 天</option><option>今天</option><option>近 30 天</option></select>
+    <span class="spacer"></span>
+    <button class="btn btn-secondary btn-sm" type="button"><span class="ic i-filter "></span> 筛选</button>
+  </div>
+
+  <section class="sheet">
+    <table class="table">
+      <thead>
+        <tr><th>时间</th><th>操作人</th><th>动作</th><th>对象</th><th>改前 / 改后</th><th>结果</th><th>来源</th><th style="text-align:right">查看</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td class="tnum">今天 09:41</td>
+          <td>王建国</td>
+          <td><span class="t-main">工单状态变更</span></td>
+          <td><span class="mono">20261224001</span></td>
+          <td><span class="row-diff">待处理 <span class="ic i-arrow-r "></span> <span class="to">已处理</span></span></td>
+          <td><span class="status green"><span class="dot"></span>成功</span></td>
+          <td><span class="t-sub">我的秘书 · 确认单</span></td>
+          <td style="text-align:right"><a class="btn-link" href="12-admin-audit.html?view=detail">详情</a></td>
+        </tr>
+        <tr>
+          <td class="tnum">今天 09:39</td>
+          <td>王建国</td>
+          <td><span class="t-main">发送通知</span></td>
+          <td>三季度预算执行情况报送</td>
+          <td>10 个供电所</td>
+          <td><span class="status green"><span class="dot"></span>成功</span></td>
+          <td><span class="t-sub">通知页</span></td>
+          <td style="text-align:right"><a class="btn-link" href="12-admin-audit.html?view=detail">详情</a></td>
+        </tr>
+        <tr>
+          <td class="tnum">今天 09:12</td>
+          <td>王建国</td>
+          <td><span class="t-main">重新扫描接入包</span></td>
+          <td>随州供电业务系统 v1.2</td>
+          <td>接口 4 · 表 3</td>
+          <td><span class="status green"><span class="dot"></span>成功</span></td>
+          <td><span class="t-sub">业务系统</span></td>
+          <td style="text-align:right"><a class="btn-link" href="12-admin-audit.html?view=detail">详情</a></td>
+        </tr>
+        <tr>
+          <td class="tnum">昨天 18:40</td>
+          <td>张伟</td>
+          <td><span class="t-main">回执</span></td>
+          <td>三季度预算执行情况</td>
+          <td>附件 1 个</td>
+          <td><span class="status green"><span class="dot"></span>成功</span></td>
+          <td><span class="t-sub">通知</span></td>
+          <td style="text-align:right"><a class="btn-link" href="12-admin-audit.html?view=detail">详情</a></td>
+        </tr>
+        <tr>
+          <td class="tnum">昨天 17:20</td>
+          <td>王建国</td>
+          <td><span class="t-main">发送通知</span></td>
+          <td>三季度预算执行情况报送</td>
+          <td>10 个供电所</td>
+          <td><span class="status green"><span class="dot"></span>成功</span></td>
+          <td><span class="t-sub">我的秘书</span></td>
+          <td style="text-align:right"><a class="btn-link" href="12-admin-audit.html?view=detail">详情</a></td>
+        </tr>
+        <tr>
+          <td class="tnum">昨天 10:05</td>
+          <td>李娜</td>
+          <td><span class="t-main">确认回执</span></td>
+          <td>12 月工单流转核对</td>
+          <td>4 人</td>
+          <td><span class="status green"><span class="dot"></span>成功</span></td>
+          <td><span class="t-sub">通知</span></td>
+          <td style="text-align:right"><a class="btn-link" href="12-admin-audit.html?view=detail">详情</a></td>
+        </tr>
+      </tbody>
+    </table>
+    <div class="ledger-foot">
+      <span>共 48 条 · 只显示近 7 天</span>
+      <a class="btn-link" href="#">加载更多 <span class="ic i-chev-d sm"></span></a>
+    </div>
+  </section>
+</div>
+
+<div class="drawer-root hide" data-drawer>
+  <div class="scrim" data-close></div>
+  <aside class="drawer" role="dialog" aria-label="审计详情">
+    <div class="drawer-head">
+      <h3>审计详情</h3>
+      <span class="tag green">成功</span>
+      <button class="icon-btn sm" type="button" data-close aria-label="关闭"><span class="ic i-x "></span></button>
+    </div>
+    <div class="drawer-body">
+      <div class="row-flex" style="margin-bottom:14px">
+        <span class="row-ico"><span class="ic i-task "></span></span>
+        <div>
+          <div class="row-title">工单状态变更</div>
+          <div class="row-sub mono">运行号 AR-20261224-0041</div>
+        </div>
+      </div>
+      <dl class="kv">
+        <dt>时间</dt><dd class="mono">2026-12-24 09:41:08</dd>
+        <dt>操作人</dt><dd>王建国（本人确认）</dd>
+        <dt>来源</dt><dd>我的秘书 · 确认单 C-20261224-0031</dd>
+        <dt>业务系统</dt><dd>随州供电业务系统</dd>
+        <dt>对象</dt><dd class="mono">工单 20261224001</dd>
+        <dt>结果</dt><dd>成功 · 回读状态 = 已处理</dd>
+      </dl>
+
+      <div class="dr-section">
+        <h4>改前 → 改后</h4>
+        <div class="dr-diff">
+          <span>状态 待处理</span><span class="ic i-arrow-r "></span><span class="to">已处理</span>
+          <span class="muted" style="margin-left:auto;font-size:13px">原因：现场已消缺</span>
+        </div>
+      </div>
+
+      <div class="dr-section">
+        <h4>依据与配置</h4>
+        <div class="dr-code">配置版本 v1.2 · 事项 workorder.update<br>知识库《工单流转管理规定（2026 版）》第 3 条</div>
+      </div>
+
+      <div class="dr-section">
+        <h4>调用与幂等</h4>
+        <div class="dr-code">POST /power/workOrder/update · 调用 1 次 · 幂等键 wu-20261224-0041<br>耗时 412 ms · 超时未重试</div>
+      </div>
+
+      <div class="dr-section">
+        <h4>过程</h4>
+        <div class="timeline">
+          <div class="tl-item" style="padding-bottom:12px">
+            <span class="tl-mark"><span class="ic i-check "></span></span>
+            <div class="tl-body"><div class="tl-top"><span class="tl-title" style="font-size:14px">生成确认单</span><span class="tl-time">09:40:52</span></div></div>
+          </div>
+          <div class="tl-item" style="padding-bottom:12px">
+            <span class="tl-mark"><span class="ic i-check "></span></span>
+            <div class="tl-body"><div class="tl-top"><span class="tl-title" style="font-size:14px">王建国本人确认</span><span class="tl-time">09:41:02</span></div></div>
+          </div>
+          <div class="tl-item" style="padding-bottom:12px">
+            <span class="tl-mark"><span class="ic i-check "></span></span>
+            <div class="tl-body"><div class="tl-top"><span class="tl-title" style="font-size:14px">调用 workOrder/update</span><span class="tl-time">09:41:04</span></div></div>
+          </div>
+          <div class="tl-item">
+            <span class="tl-mark"><span class="ic i-check "></span></span>
+            <div class="tl-body"><div class="tl-top"><span class="tl-title" style="font-size:14px">回读成功并写回执</span><span class="tl-time">09:41:08</span></div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="drawer-foot">
+      <button class="btn btn-secondary" style="flex:1" type="button">查看原始事件</button>
+      <button class="btn btn-primary" style="flex:1" type="button">复制运行号</button>
+    </div>
+  </aside>
+</div>
+</main>
+</div>
+<span class="mock-badge">设计样稿 · 示例数据</span>
+<script src="../assets/mock.js"></script>
+</body>
+</html>

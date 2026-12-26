@@ -1,0 +1,134 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><style>
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; width: 1600px; height: 900px; overflow: hidden; }
+body { font-family: "Microsoft YaHei", "PingFang SC", sans-serif; background: #F4F7FB; color: #0F1F3A; }
+.wrap { padding: 26px 34px 20px; }
+.head { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 14px; }
+.title { font-size: 28px; font-weight: 800; letter-spacing: .3px; }
+.sub { font-size: 14px; color: #5B6B84; margin-top: 7px; }
+.legend { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; max-width: 660px; padding-top: 6px; }
+.legend span { font-size: 12px; border-radius: 999px; padding: 5px 11px; border: 1px solid #DDE6F3; background: #fff; color: #475569; }
+.legend .u { color: #1D4ED8; border-color: #BFD7FF; background: #EEF5FF; }
+.legend .s { color: #0F766E; border-color: #B5F0E6; background: #E6FFFB; }
+.legend .k { color: #6D28D9; border-color: #DDD0FB; background: #F5F0FF; }
+.legend .b { color: #B45309; border-color: #FDE0B0; background: #FFF7E6; }
+.rowlabel { display: flex; align-items: center; gap: 10px; font-size: 13px; color: #64748B; margin: 2px 0 8px; }
+.rowlabel b { color: #0F1F3A; }
+.rowlabel i { flex: 1; height: 1px; background: #DCE5F1; display: block; }
+.row { display: flex; align-items: stretch; gap: 10px; }
+.arrow { flex: 0 0 14px; display: flex; align-items: center; justify-content: center; color: #94A3B8; font-size: 22px; }
+.card { flex: 1; min-width: 0; background: #fff; border: 1px solid #E1E9F4; border-radius: 14px; box-shadow: 0 6px 20px rgba(30,64,175,.05); padding: 12px 13px; height: 240px; display: flex; flex-direction: column; border-top: 3px solid #1D4ED8; }
+.card.s { border-top-color: #0EA5A4; }
+.card.k { border-top-color: #7C3AED; }
+.card.b { border-top-color: #F59E0B; }
+.card.g { border-top-color: #64748B; }
+.tag { align-self: flex-start; font-size: 11px; font-weight: 600; border-radius: 999px; padding: 2px 9px; margin-bottom: 7px; }
+.tag.u { color: #1D4ED8; background: #EEF5FF; }
+.tag.s { color: #0F766E; background: #E6FFFB; }
+.tag.k { color: #6D28D9; background: #F5F0FF; }
+.tag.b { color: #B45309; background: #FFF7E6; }
+.tag.g { color: #475569; background: #F1F5F9; }
+.ct { font-size: 14.5px; font-weight: 800; margin-bottom: 7px; line-height: 1.35; }
+.cd { font-size: 12.2px; color: #475569; line-height: 1.65; }
+.cd b { color: #0F1F3A; }
+.example { margin-top: auto; background: #F7FAFE; border: 1px solid #E9EEF7; border-radius: 8px; padding: 7px 9px; font-size: 11.4px; color: #64748B; line-height: 1.55; }
+.down { height: 26px; display: flex; align-items: center; justify-content: center; color: #94A3B8; font-size: 18px; }
+.foot { margin-top: 16px; background: #fff; border: 1px solid #E1E9F4; border-radius: 12px; padding: 11px 16px; font-size: 12.2px; color: #475569; line-height: 1.65; display: flex; gap: 14px; }
+.foot b { color: #0F1F3A; }
+.foot .split { flex: 1; }
+</style></head><body>
+<div class="wrap">
+  <div class="head">
+    <div>
+      <div class="title">每一次调用接口，都按「办成一件事」来走</div>
+      <div class="sub">示例：把工单 101 改成已处理 · 请假、报销、预算调剂…都是同一个模式（请假只是例子，不真做 OA）</div>
+    </div>
+    <div class="legend">
+      <span class="u">用户</span><span class="s">我的秘书</span><span class="k">知识 / 规则</span><span class="b">业务接口</span><span class="u">通知</span>
+    </div>
+  </div>
+
+  <div class="rowlabel"><b>①—⑤ 先听懂、查清、补齐</b><i></i></div>
+  <div class="row">
+    <div class="card">
+      <span class="tag u">用户</span>
+      <div class="ct">说一句话</div>
+      <div class="cd">“把工单 101 改成已处理。”<br>可能只说了一半：没说原因、没说从哪个状态改。</div>
+      <div class="example">不用管格式、不用翻系统；像跟同事说话。</div>
+    </div>
+    <div class="arrow">→</div>
+    <div class="card s">
+      <span class="tag s">我的秘书</span>
+      <div class="ct">查我是谁、能不能办</div>
+      <div class="cd">查身份：<b>张三 · 关庙供电所</b>；以你本人身份和权限办理；管理员也不替你办。</div>
+      <div class="example">身份 / 权限不够：直接说清楚，不硬办。</div>
+    </div>
+    <div class="arrow">→</div>
+    <div class="card k">
+      <span class="tag k">知识 / 规则</span>
+      <div class="ct">查流程、规定、规则</div>
+      <div class="cd">查知识库里的工单状态流转规则：能改到哪些状态、要哪些字段、要什么依据；有出处。</div>
+      <div class="example">知识库没有：明说“没查到”，不编条款。</div>
+    </div>
+    <div class="arrow">→</div>
+    <div class="card b">
+      <span class="tag b">业务接口</span>
+      <div class="ct">读业务现状</div>
+      <div class="cd">调 <b>workorder.get</b> 看工单 101：名称、台区、当前状态“待处理”、预算；能不能改。</div>
+      <div class="example">只读、用本人 token；来源可回看。</div>
+    </div>
+    <div class="arrow">→</div>
+    <div class="card s">
+      <span class="tag s">我的秘书</span>
+      <div class="ct">缺什么，就在对话里问</div>
+      <div class="cd">缺目标状态？缺原因？<br>“改成哪个状态？变更原因是什么？”你在对话里补一句就行。</div>
+      <div class="example">一次只问缺的；问清为止；不用填表。</div>
+    </div>
+  </div>
+
+  <div class="down">↓</div>
+
+  <div class="rowlabel"><b>⑥—⑩ 你看一眼、真提交、有回话</b><i></i></div>
+  <div class="row">
+    <div class="card s">
+      <span class="tag s">确认单</span>
+      <div class="ct">生成确认单（简要 + 详情）</div>
+      <div class="cd">工单 101 · 待处理 → 已处理；影响范围、依据、是否可撤销；关键信息一眼看，详情可展开。</div>
+      <div class="example">右栏确认单，半聊天半确认；不弹窗打断。</div>
+    </div>
+    <div class="arrow">→</div>
+    <div class="card">
+      <span class="tag u">用户</span>
+      <div class="ct">看一眼，点「确定」</div>
+      <div class="cd">不放心点开详情；点取消就不动；高风险再确认一次。</div>
+      <div class="example">没有你的确认，不会发生写操作。</div>
+    </div>
+    <div class="arrow">→</div>
+    <div class="card b">
+      <span class="tag b">业务接口</span>
+      <div class="ct">调接口提交</div>
+      <div class="cd">调 <b>workorder.update</b>：用你本人 token；令牌一次性、幂等、七关、审计；<b>不直改业务库</b>。</div>
+      <div class="example">超时只对账、不重试；失败给原因。</div>
+    </div>
+    <div class="arrow">→</div>
+    <div class="card g">
+      <span class="tag g">审计</span>
+      <div class="ct">回执 + 留痕</div>
+      <div class="cd">谁问的、谁确认的、改了哪条、改前改后、依据、结果；按 run 可回放。</div>
+      <div class="example">成功 / 失败 / 超时都有记录。</div>
+    </div>
+    <div class="arrow">→</div>
+    <div class="card">
+      <span class="tag u">通知</span>
+      <div class="ct">秘书告诉你，并跟进</div>
+      <div class="cd">“工单 101 已改成已处理”；后续可催办、回看、改回；该通知的人收到通知或待办。</div>
+      <div class="example">下发通知/任务 → 已读/回执 → 催办 → 结果回话。</div>
+    </div>
+  </div>
+
+  <div class="foot">
+    <div class="split"><b>同一个模式套请假：</b>帮我请个假 → 查我的身份 → 查制度/请假流程 → 问你理由/时间 → 按规定判断请哪种假 → 确认单（简要+详情）→ 你点确定 → 提交流程 → 上级收到待办/通知 → 同意/驳回 → 秘书告诉你。</div>
+    <div class="split"><b>边界：</b>请假只是示例，不真做 OA；业务审批仍在业务系统，平台做通知与跟进；写操作只走业务接口、本人确认；没配置/没查到就明说。</div>
+  </div>
+</div>
+</body></html>

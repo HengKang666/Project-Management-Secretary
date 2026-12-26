@@ -95,10 +95,34 @@ def conn(autocommit: bool = True):
     return psycopg.connect(pgdb.DSN, autocommit=autocommit, row_factory=dict_row)
 
 
+INDEX_DDL = """
+create index if not exists agent_session_user_updated_idx
+  on qa.agent_session (user_id, updated_at);
+create index if not exists agent_run_session_created_idx
+  on qa.agent_run (session_id, created_at);
+"""
+
+# qa.eval_item 由 app/api/v1/eval.py 建表；这里只在其已存在时补索引，不抢建表。
+EVAL_INDEX_DDL = """
+do $$ begin
+  if to_regclass('qa.eval_item') is not null then
+    execute 'create index if not exists eval_item_run_seq_idx on qa.eval_item (run_id, seq)';
+  end if;
+end $$;
+"""
+
+
 def ensure() -> None:
     with conn() as c:
         c.execute(DDL)
         c.execute(ALTERS)
+
+
+def ensure_indexes() -> None:
+    """W161：qa 侧查询索引（幂等；启动时由 app.chat.init.ensure 调用）。"""
+    with conn() as c:
+        c.execute(INDEX_DDL)
+        c.execute(EVAL_INDEX_DDL)
 
 
 def query(sql: str, params=()) -> list[dict]:

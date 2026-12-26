@@ -1,0 +1,146 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><style>
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; width: 1600px; height: 1000px; overflow: hidden; }
+body { font-family: "Microsoft YaHei", "PingFang SC", sans-serif; background: #F4F7FB; color: #0F1F3A; }
+.wrap { padding: 26px 34px 22px; }
+.head { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 18px; }
+.brand { display: flex; gap: 14px; align-items: center; }
+.logo { width: 48px; height: 48px; border-radius: 14px; background: linear-gradient(135deg,#1D4ED8,#0EA5A4); color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 18px; }
+.title { font-size: 30px; font-weight: 800; letter-spacing: .5px; }
+.sub { font-size: 15px; color: #5B6B84; margin-top: 6px; }
+.chips { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; max-width: 590px; }
+.chips span { font-size: 13px; color: #1D4ED8; background: #EAF2FF; border: 1px solid #D6E4FF; padding: 6px 12px; border-radius: 999px; }
+.flow { display: flex; align-items: stretch; gap: 8px; }
+.arrow { display: flex; align-items: center; justify-content: center; font-size: 24px; color: #94A3B8; flex: 0 0 18px; }
+.card { background: #fff; border: 1px solid #E1E9F4; border-radius: 18px; box-shadow: 0 8px 26px rgba(30,64,175,.06); padding: 15px 18px; display: flex; flex-direction: column; }
+.card .h { font-size: 17px; font-weight: 800; margin-bottom: 10px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.tag { font-size: 11.5px; color: #0F766E; background: #E6FFFB; border: 1px solid #B5F0E6; border-radius: 999px; padding: 2px 8px; font-weight: 500; }
+.home { flex: 0 0 300px; }
+.sec { flex: 1; }
+.obj { flex: 0 0 505px; }
+.greet { font-size: 18px; font-weight: 700; margin-bottom: 8px; }
+.mini-todo { font-size: 12.5px; color: #475569; background: #F6F8FC; border: 1px solid #EDF1F8; border-radius: 9px; padding: 8px 10px; line-height: 1.75; }
+.mini-todo b { color: #D97706; }
+.fake-input { margin-top: 9px; border: 1.5px solid #93C5FD; background: #F5FAFF; border-radius: 12px; padding: 11px 12px; font-size: 13.5px; color: #64748B; }
+.note { margin-top: auto; padding-top: 10px; font-size: 11.8px; color: #7B8AA3; line-height: 1.65; }
+.tabs { display: flex; flex-direction: column; gap: 8px; }
+.tab { display: flex; align-items: baseline; gap: 10px; background: #F7FAFE; border: 1px solid #E8EEF8; border-radius: 11px; padding: 9px 12px; font-size: 13px; color: #334155; }
+.tab b { font-size: 14px; color: #0F1F3A; flex: 0 0 38px; }
+.tab span { color: #64748B; font-size: 12.2px; }
+.tab.on { background: #EEF5FF; border-color: #BFD7FF; }
+.tab.on b { color: #1D4ED8; }
+.objs { display: flex; gap: 8px; }
+.ob { flex: 1; background: #F7FAFE; border: 1px solid #E8EEF8; border-radius: 11px; padding: 10px 10px; display: flex; flex-direction: column; gap: 6px; }
+.ob b { font-size: 13.5px; }
+.ob span { font-size: 11.4px; color: #64748B; line-height: 1.55; }
+.mid { display: flex; gap: 14px; margin-top: 16px; height: 315px; }
+.mid .card { flex: 1; }
+.steps { display: grid; grid-template-columns: 1fr 1fr; gap: 7px 8px; }
+.step { display: flex; align-items: center; gap: 7px; background: #F7FAFE; border: 1px solid #E8EEF8; border-radius: 9px; padding: 7px 9px; font-size: 12.2px; color: #334155; }
+.step i { width: 18px; height: 18px; border-radius: 50%; background: #1D4ED8; color: #fff; font-size: 10.5px; font-style: normal; font-weight: 700; display: flex; align-items: center; justify-content: center; flex: none; }
+.pipe { display: flex; align-items: stretch; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+.pipe .p { flex: 1 1 26%; background: #F7FAFE; border: 1px solid #E8EEF8; border-radius: 10px; padding: 8px 9px; font-size: 12px; color: #334155; line-height: 1.45; }
+.pipe .p b { display: block; font-size: 12.5px; color: #0F1F3A; margin-bottom: 2px; }
+.pipe .p small { color: #64748B; font-size: 10.8px; }
+.pipe em { align-self: center; font-style: normal; color: #94A3B8; font-size: 15px; }
+.band { margin-top: 16px; background: linear-gradient(120deg,#0F1F3A,#173B63); color: #DCE7F7; border-radius: 16px; padding: 14px 20px; }
+.band .bt { font-size: 14px; font-weight: 800; color: #fff; margin-bottom: 8px; }
+.bits { display: flex; flex-wrap: wrap; gap: 7px 8px; }
+.bits span { font-size: 11.8px; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.14); border-radius: 999px; padding: 5px 11px; color: #E8F1FF; }
+.foot { margin-top: 9px; font-size: 11.5px; color: #A9BEDD; line-height: 1.55; }
+</style></head><body>
+<div class="wrap">
+  <div class="head">
+    <div class="brand">
+      <div class="logo">AI</div>
+      <div><div class="title">AI 办公平台 · 二轮全局</div><div class="sub">和秘书说一句话 → 把事办成 → 该知道的人收到通知</div></div>
+    </div>
+    <div class="chips"><span>一个入口</span><span>一个秘书</span><span>一条长会话</span><span>任务/事项独立</span><span>标准接入包</span><span>通知与主动服务</span><span>前端整体重做</span></div>
+  </div>
+
+  <div class="flow">
+    <div class="card home">
+      <div class="h">首页 <span class="tag">只做入口</span></div>
+      <div class="greet">下午好，张明</div>
+      <div class="mini-todo">今日待办 <b>3</b><br>· 待确认：工单 123 改为已处理<br>· 待办：核对三河村 1 台区工单<br>· 逾期：更新何店所预算台账</div>
+      <div class="fake-input">说你要办的事，或者问我…　<b style="color:#1D4ED8">→</b></div>
+      <div class="note">点输入框/回车 → 我的秘书；点今日待办 → 任务·事项·确认单页</div>
+    </div>
+    <div class="arrow">→</div>
+    <div class="card sec">
+      <div class="h">我的秘书 <span class="tag">同一个智能体 · 同一份记忆</span></div>
+      <div class="tabs">
+        <div class="tab on"><b>对话</b><span>一条长期会话，不是会话列表</span></div>
+        <div class="tab"><b>通知</b><span>收件箱 / 我发出的（已读·回执·催办）/ 写通知·下发任务</span></div>
+        <div class="tab"><b>协作</b><span>同事 / 群聊 / 搜索（次级入口，原 IM 能力保留）</span></div>
+      </div>
+      <div class="note">不按任务新开会话；任务、事项、通知从对话里长出来；长会话靠摘要+长期记忆+任务台账+旧消息检索；跟进「刚才那个」对不上就反问。</div>
+    </div>
+    <div class="arrow">→</div>
+    <div class="card obj">
+      <div class="h">任务 / 事项 / 确认单 <span class="tag">从待办或卡片进入</span></div>
+      <div class="objs">
+        <div class="ob"><b>任务页</b><span>谁 · 截止 · 状态<br>来源原话 · 回执</span></div>
+        <div class="ob"><b>事项页</b><span>收集中 → 待确认<br>已提交 → 完成/失败</span></div>
+        <div class="ob"><b>确认单</b><span>关键信息（默认）<br>详情（展开）</span></div>
+      </div>
+      <div class="note">首页今日待办、会话卡片、通知点进去都是这些页面；在页面里能继续和秘书说这件事。</div>
+    </div>
+  </div>
+
+  <div class="mid">
+    <div class="card">
+      <div class="h">事项引擎 <span class="tag">每次调用接口都是这个感觉</span></div>
+      <div class="steps">
+        <div class="step"><i>1</i>听懂来意</div>
+        <div class="step"><i>2</i>查身份/权限</div>
+        <div class="step"><i>3</i>查知识/流程/规则</div>
+        <div class="step"><i>4</i>缺什么在对话里问</div>
+        <div class="step"><i>5</i>读业务现状</div>
+        <div class="step"><i>6</i>生成确认单（简要+详情）</div>
+        <div class="step"><i>7</i>本人点确定</div>
+        <div class="step"><i>8</i>调业务接口提交</div>
+        <div class="step"><i>9</i>回执 + 审计</div>
+        <div class="step"><i>10</i>通知 / 跟进</div>
+      </div>
+      <div class="note">请假只是同一个模式的例子（查身份→查制度→问理由→按规定判断→确认单→提交→上级待办→回话），不真做 OA；二轮用随州工单改状态真跑。</div>
+    </div>
+
+    <div class="card">
+      <div class="h">标准接入包 · 多系统</div>
+      <div class="pipe">
+        <div class="p"><b>业务系统</b><small>随州 / 中台 / 其他后台</small></div><em>→</em>
+        <div class="p"><b>标准接入包</b><small>接口 + 数据库 + 指标 + 事项 + 权限 + 验收问题</small></div><em>→</em>
+        <div class="p"><b>扫描识别</b><small>测连通、读结构、生成映射/指标/事项草案</small></div><em>→</em>
+        <div class="p"><b>确认接入</b><small>数据集 / 指标 / 规则 / 事项 / 知识</small></div>
+      </div>
+      <div class="note">一份包丢进来、扫描、确认就接入；工作台有「业务系统」列表和「编辑接入包」页；凭证上传时填（加密保存）；支持多个系统，回答标来源系统。</div>
+    </div>
+
+    <div class="card">
+      <div class="h">通知与主动服务</div>
+      <div class="pipe">
+        <div class="p"><b>下发通知/任务</b><small>对象：部门 / 角色 / 人</small></div><em>→</em>
+        <div class="p"><b>收件人</b><small>秘书私聊 + 通知 + 待办</small></div><em>→</em>
+        <div class="p"><b>已读 / 回执</b><small>发起人看统计、可催办</small></div><em>→</em>
+        <div class="p"><b>提醒 / 回话</b><small>到期提醒、逾期催办、结果/审批通知</small></div>
+      </div>
+      <div class="note">通知页：收件箱 + 我发出的 + 写通知/下发任务；秘书会主动发消息。业务审批仍在业务系统，平台只做通知与跟进。</div>
+    </div>
+  </div>
+
+  <div class="band">
+    <div class="bt">底座与治理（所有能力共用，不回退）</div>
+    <div class="bits">
+      <span>权限三层：功能 / 数据 / 操作</span>
+      <span>写操作七关：令牌 · 幂等 · 对账 · 审计</span>
+      <span>审计 / 回放</span>
+      <span>长会话：摘要 · 记忆 · 任务台账 · 检索</span>
+      <span>反馈闭环 / 评测</span>
+      <span>发布 / 回滚 / 配置版本</span>
+      <span>密钥 / 数据不出内网（生产）</span>
+    </div>
+    <div class="foot">8 个能力（问数 · 分析 · 预审 · 预警 · 写作 · 办理 · 督办 · 知识）作为秘书办事时调用的能力，不做左侧功能菜单；业务系统是数据正本；业务审批仍在业务系统；写操作只走业务接口且必须本人确认。</div>
+  </div>
+</div>
+</body></html>

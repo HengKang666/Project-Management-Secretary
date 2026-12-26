@@ -23,10 +23,18 @@ def _client(base: str, key: str) -> OpenAI:
 
 
 def chat_text(messages: list[dict], model: str | None = None,
-              max_tokens: int | None = None) -> str:
-    """问一次，返回正文（空串 = 模型没给出内容）。"""
+              max_tokens: int | None = None,
+              extra_body: dict | None = None) -> str:
+    """问一次，返回正文（空串 = 模型没给出内容）。
+
+    `extra_body` 原样透传给网关（W125：群内识别用 enable_thinking=False 压时延）。
+    """
     base, key, name = config.llm()
-    extra = {'max_tokens': int(max_tokens)} if max_tokens else {}
+    kwargs = {}
+    if max_tokens:
+        kwargs['max_tokens'] = int(max_tokens)
+    if extra_body:
+        kwargs['extra_body'] = extra_body
     resp = _client(base, key).chat.completions.create(
-        model=model or name, messages=messages, temperature=0, **extra)
+        model=model or name, messages=messages, temperature=0, **kwargs)
     return (resp.choices[0].message.content or '').strip()

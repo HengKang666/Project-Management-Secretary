@@ -26,6 +26,8 @@ export interface ApiError extends Error {
   status?: number
   required?: string[]
   errors?: unknown[]
+  /** AUTH-01：403 写范围拒绝时的 data_scope（allowed/reason/org_ids…） */
+  data_scope?: Record<string, unknown>
 }
 
 /**
@@ -82,7 +84,9 @@ function createClient(baseURL: string) {
         window.dispatchEvent(new Event('kb-site-down'))
       }
 
-      if (status === 401 && !needSetup) {
+      // AUTH-01：缺本人随州登录态是 401 SUIZHOU_LOGIN_REQUIRED，平台登录仍有效；
+      // 不能让拦截器清 token/跳登录，交给页面显示后端原因。
+      if (status === 401 && !needSetup && code !== 'SUIZHOU_LOGIN_REQUIRED') {
         clearToken()
         if (!location.pathname.endsWith('/login')) {
           location.replace(APP_BASE + '/login')
@@ -98,6 +102,9 @@ function createClient(baseURL: string) {
       if (detail && typeof detail === 'object' && Array.isArray(detail.errors)) {
         err.errors = detail.errors
       }
+      if (detail && typeof detail === 'object' && detail.data_scope) {
+        err.data_scope = detail.data_scope
+      }
       return Promise.reject(err)
     }
   )
@@ -112,8 +119,10 @@ export const http = createClient(APP_BASE + '/api/v1')
  * 问数 / 智能体 / 工作流接口。
  * ⚠️ 调用方写的是完整路径（'/api/sessions'、'/api/workflows/docs'），前导斜杠由请求拦截器去掉，
  *    再与绝对 baseURL 拼成 `${前缀}/api/sessions` —— 不再按页面地址解析。
+ * ⚠️ 根路径部署时 APP_BASE 是 ''，必须补成 '/'：否则 axios 会把相对 URL 按当前页面地址解析，
+ *    多级路由（如 /chat/confirm/4）下会打到 /chat/confirm/api/...（UI-03A 实测撞到）。
  */
-export const agentHttp = createClient(APP_BASE)
+export const agentHttp = createClient(APP_BASE || '/')
 
 /** 现场配置接口：`${前缀}/api/v1/site/*` */
 export const siteHttp = createClient(APP_BASE + '/api/v1/site')

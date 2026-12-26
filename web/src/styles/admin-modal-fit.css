@@ -1,0 +1,25 @@
+/* UI-07：管理后台长表单弹窗适配 1440x900 / 1366x768。
+ * 只作用于带 ui07-modal-fit 的 antd Modal（admin 页面），不改 styles.css；
+ * 内容过高时弹窗限制在视口内，body 内部滚动，标题与底部按钮保持可见。 */
+@media (max-height: 1000px) {
+  .ant-modal.ui07-modal-fit {
+    top: 16px;
+    padding-bottom: 0;
+  }
+  .ant-modal.ui07-modal-fit .ant-modal-content {
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100vh - 32px);
+  }
+  .ant-modal.ui07-modal-fit .ant-modal-header {
+    flex: 0 0 auto;
+  }
+  .ant-modal.ui07-modal-fit .ant-modal-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+  }
+  .ant-modal.ui07-modal-fit .ant-modal-footer {
+    flex: 0 0 auto;
+  }
+}

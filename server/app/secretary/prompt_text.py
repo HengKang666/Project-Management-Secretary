@@ -17,7 +17,9 @@ import time
 from app.secretary import pgdb
 
 TEXT_KEYS = {
-    'identity': '身份（整个智能体就这一份）',
+    'identity': '身份（这个人的私人秘书；整个智能体就这一份）',
+    'boundary': '边界（这个秘书不做什么）',
+    'task_rules': '任务问答纪律（只认工具结果，不编任务）',
     # 补问法：整份规则是页面上的 JSON —— 哪些词算"已经说清在问什么"、默认补哪句，
     # 以及 `"on": false` 把这一步整个关掉（关掉 = 一字不加）。
     'askfill': '补问法（JSON：on / default / asked / topic / how）',
@@ -87,6 +89,8 @@ def all_texts() -> list[dict]:
     from app.secretary import preprocess, prompts_data
     defaults = {
         'identity': prompts_data.IDENTITY_FALLBACK,
+        'boundary': prompts_data.BOUNDARY_FALLBACK,
+        'task_rules': prompts_data.TASK_RULES_FALLBACK,
         'askfill': json.dumps(preprocess._ASKFILL_DEFAULT, ensure_ascii=False, indent=2),
         'confirm': '',
     }

@@ -3,9 +3,9 @@
 设计要点
 --------
 1. 用户密码分两套来源：
-   - **统一用户表 dlj_data.t_employee**（argon2id，HR 系统维护，只读）→ `verify_employee_password`
-     注意：对方系统的密码原文是 `password + "_" + employeeUid.upper() + "_" + employeeUid.lower()`，
-     不是裸明文，详见 `employee_password_raws`。
+   - **统一用户表 dlj_data.t_employee**（HR 系统维护，只读）：2026-12-10 起登录改为
+     服务端转调随州（`services/suizhou_auth.py`），本系统**不再校验**员工密码，
+     原先「password + '_' + uid.upper() + '_' + uid.lower()」那套拼法已删除。
    - 本地 bcrypt（历史遗留 / 测试）→ `verify_password`
 2. JWT     ：PyJWT，HS256
 """
@@ -19,8 +19,6 @@ from typing import Any
 
 import bcrypt
 import jwt
-from argon2 import PasswordHasher
-from argon2.exceptions import InvalidHash, VerifyMismatchError
 
 from app.core.config import settings
 
@@ -29,11 +27,6 @@ from app.core.config import settings
 # ══════════════════════════════════════════════════════════════
 
 _BCRYPT_MAX_BYTES = 72
-
-# argon2id 校验器（t_employee.login_pwd 的格式：
-# $argon2id$v=19$m=16384,t=2,p=1$<salt>$<hash>）。
-# 参数编码在哈希串里，verify 时自动读取，无需知道 HR 侧用的参数。
-_ARGON2 = PasswordHasher()
 
 
 def _prepare_password(password: str) -> bytes:
@@ -56,60 +49,6 @@ def verify_password(password: str, hashed: str) -> bool:
         return bcrypt.checkpw(_prepare_password(password), hashed.encode())
     except (ValueError, TypeError):
         return False
-
-
-def employee_password_raws(password: str, employee_uid: str | None) -> list[str]:
-    """密码**原文**候选（按优先级返回，逐个拿去 argon2 比对）。
-
-    权威源（数智问效 / Snowy 系后端）**不是**直接对明文做 argon2，
-    而是先拼一段文本再哈希：
-
-        raw = f"{password}_{uid.upper()}_{uid.lower()}"
-
-    对应对方 Java 侧：
-        String raw = password + "_" + employeeUid.toUpperCase() + "_" + employeeUid.toLowerCase();
-        Argon2PasswordEncoder.defaultsForSpringSecurity_v5_8().matches(raw, loginPwd)
-
-    ⚠️ 两点必须记住，否则下次还会踩：
-
-    1. **这不是「服务端私有 pepper」**。employee_uid 就躺在同一行里，
-       任何人都能算出来 —— 它只是一个「每用户固定、无需额外存储」的盐，
-       用来打断通用彩虹表。真正的安全边界仍然是 argon2 本身。
-    2. **员工没登录过 ≠ 密码错**：employee_uid 为空时无法拼出原文，
-       这类账号在本规则下天然登不上（对方 Java 侧会 NPE）。
-
-    兼容：本系统早期自建账号（seed 出来的 kbadmin 等）存的是**裸明文** argon2，
-    因此把裸明文追加为兜底候选，保证这次修复不会打死老账号。
-    """
-    raws: list[str] = []
-    if employee_uid:
-        raws.append(f"{password}_{employee_uid.upper()}_{employee_uid.lower()}")
-    raws.append(password)
-    return raws
-
-
-def verify_employee_password(
-    password: str, stored_hash: str, employee_uid: str | None = None
-) -> bool:
-    """校验统一用户表（t_employee）的 argon2id 密码。
-
-    依次尝试「UID 拼接原文」（**对方系统的权威规则**）与「裸明文」（本地老账号兼容），
-    命中任一即通过。详见 :func:`employee_password_raws`。
-
-    - stored_hash 为空 / 非 argon2 格式 → 返回 False（不允许空密码登录）
-    - 密码错误 / 哈希损坏 → False
-    ⚠️ 故意不区分「用户不存在」与「密码错误」，由调用方统一返回同一报错，
-       避免账号枚举。
-    """
-    if not stored_hash or not password:
-        return False
-    for raw in employee_password_raws(password, employee_uid):
-        try:
-            if _ARGON2.verify(stored_hash, raw):
-                return True
-        except (VerifyMismatchError, InvalidHash, ValueError, TypeError):
-            continue
-    return False
 
 
 # ══════════════════════════════════════════════════════════════

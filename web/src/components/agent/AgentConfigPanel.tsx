@@ -3,7 +3,6 @@ import type { ReactNode } from 'react'
 import { Button, Input, Radio, Select, Space, Switch, Tabs, Tag, Typography, message } from 'antd'
 import { Link } from 'react-router-dom'
 import { agentHttp } from '../../api/client'
-import { useTab } from '../ui/useTab'
 
 const { Text, Paragraph } = Typography
 
@@ -50,7 +49,9 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
 }
 
 export default function AgentConfigPanel() {
-  const [tab, setTab] = useTab('profile', ['profile', 'skills', 'tools', 'model'])
+  // 内层页签用本地状态：外层 AgentSection 也用 ?tab=（identity/skills/workflow），
+  // 两边共用 URL 参数时内层「技能」会切到外层「技能」页（UI-05 修）。
+  const [tab, setTab] = useState('profile')
   const [cfg, setCfg] = useState<Cfg | null>(null)
   const [style, setStyle] = useState('')
   const [on, setOn] = useState<Record<string, boolean>>({})
@@ -163,7 +164,7 @@ export default function AgentConfigPanel() {
                 </Field>
               )}
               <Field label="新增与正文" hint="新建、改正文、退役都在技能页">
-                <Link to="/skills">去技能页</Link>
+                <Link to="/workbench/agent?tab=skills">去技能页</Link>
               </Field>
               <SaveBar part="skills" />
             </div>
@@ -210,7 +211,7 @@ export default function AgentConfigPanel() {
                 {cfg.model ? `${Math.round((cfg.model.compact_at ?? 0) * 100)}%` : '—'}
               </Field>
               <Field label="改这些" hint="模型与端点在设置页改；这几项是代码里的默认值">
-                <Link to="/admin/system">去设置页</Link>
+                <Link to="/admin/db">去平台设置</Link>
               </Field>
             </div>
           ),

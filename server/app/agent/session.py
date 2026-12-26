@@ -48,8 +48,10 @@ def touch(session_id: str, title: str = '') -> None:
 
 
 def items(session_id: str, limit: int | None = None) -> list[dict]:
-    sql = ('select id, type, payload, tokens from qa.agent_item '
-           'where session_id=%s and not archived order by id')
+    # W161：会话软删后，原文项不能再被读出来
+    sql = ('select i.id, i.type, i.payload, i.tokens from qa.agent_item i '
+           'join qa.agent_session s on s.id = i.session_id and s.deleted_flag = 0 '
+           'where i.session_id=%s and not i.archived order by i.id')
     rows = db.query(sql, (session_id,))
     if limit:
         rows = rows[-limit:]
@@ -58,8 +60,9 @@ def items(session_id: str, limit: int | None = None) -> list[dict]:
 
 def history_for_ui(session_id: str) -> list[dict]:
     rows = db.query(
-        'select id, type, payload, created_at from qa.agent_item '
-        'where session_id=%s order by id', (session_id,))
+        'select i.id, i.type, i.payload, i.created_at from qa.agent_item i '
+        'join qa.agent_session s on s.id = i.session_id and s.deleted_flag = 0 '
+        'where i.session_id=%s order by i.id', (session_id,))
     return rows
 
 
@@ -130,8 +133,9 @@ class PGSession:
         add(self.session_id, items_)
 
     async def pop_item(self) -> dict | None:
-        row = db.one('select id, payload from qa.agent_item where session_id=%s '
-                     'order by id desc limit 1', (self.session_id,))
+        row = db.one('select i.id, i.payload from qa.agent_item i '
+                     'join qa.agent_session s on s.id = i.session_id and s.deleted_flag = 0 '
+                     'where i.session_id=%s order by i.id desc limit 1', (self.session_id,))
         if not row:
             return None
         db.execute('delete from qa.agent_item where id=%s', (row['id'],))

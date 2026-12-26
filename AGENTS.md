@@ -12,6 +12,7 @@
 ## 怎么验
 
 - `cd server` 后跑 `py -X utf8 tests\selfcheck.py`：末行 `结果：47/47 通过` 且退出码 0 才算 pass，出现任何 `[FAIL]` 即 fail。
+- 跑 `pytest` 前必须设 `TEST_DATABASE_URL` 指向独占的 `*_test` 库（如 `ad_new_w78_test`，库名以免和其它会话撞车）；没设会整组 Skipped，库名不以 `_test` 结尾直接报错退出，绝不回退 `ad_new`。
 - `自检.bat` 串三级（逻辑 / 语义 / 全链路），第三级要求 :8200 在跑，服务没起会打印 `[跳过]`。
 - `check_env.bat` 退出码 0 才可上线，它查环境连通性（PG、两个 MySQL、LLM、Embedding 维度、端口）。
 - README 第五节列的两条验证命令（`tests\agent\test_merge_contract.py`、`tests\test_skills_paths.py`）实测已不存在，别照着跑。

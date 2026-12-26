@@ -1,0 +1,274 @@
+/* UI-04：管理后台统一进「清墨」控制台（作用域 .console-content）。
+ * 只做一层设计系统覆盖：旧页标题/字号下限/表格/卡片/按钮/标签/抽屉/弹窗；
+ * 不改旧页字段、路由、权限与查询参数，也不改 design-system.css / styles.css。
+ */
+
+.console-content {
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--ink);
+}
+
+/* 旧页的 Page 标题（AntD Typography.Title level=4）→ 清墨衬线页标题 */
+.console-content h4.ant-typography {
+  font-family: var(--font-serif) !important;
+  font-size: 28px !important;
+  font-weight: 600 !important;
+  line-height: 1.35 !important;
+  letter-spacing: 0;
+  color: var(--ink) !important;
+}
+
+.console-content .page-sub {
+  margin: 0 0 14px;
+  font-size: 14.5px;
+  line-height: 1.6;
+  color: var(--ink-3);
+  max-width: 820px;
+}
+
+/* 字号下限：旧页内联 11/12/12.5px 的辅助字统一提到 13px（不动布局尺寸） */
+.console-content [style*="font-size: 11"],
+.console-content [style*="font-size: 12"] {
+  font-size: 13px !important;
+}
+.console-content small {
+  font-size: 13px !important;
+}
+.console-content code,
+.console-content kbd,
+.console-content samp,
+.console-content pre {
+  font-family: var(--font-mono), Consolas, 'SFMono-Regular', monospace !important;
+  font-size: 13px !important;
+}
+.console-content .kb-hint {
+  font-size: 13px !important;
+}
+
+/* AntD 文本 / 表单 / 说明统一到正文 14.5~15px、辅助 ≥13px */
+.console-content .ant-typography,
+.console-content .ant-typography p,
+.console-content .ant-typography li,
+.console-content .ant-typography div {
+  font-size: 14.5px;
+}
+.console-content .ant-typography.ant-typography-secondary,
+.console-content .ant-typography-secondary {
+  color: var(--ink-3);
+}
+.console-content .ant-form-item,
+.console-content .ant-form-item-label > label,
+.console-content .ant-form-item-explain,
+.console-content .ant-form-item-extra,
+.console-content .ant-descriptions-item-label,
+.console-content .ant-descriptions-item-content,
+.console-content .ant-alert-message,
+.console-content .ant-alert-description,
+.console-content .ant-empty-description,
+.console-content .ant-list-item,
+.console-content .ant-checkbox-wrapper,
+.console-content .ant-radio-wrapper,
+.console-content .ant-select-selection-item,
+.console-content .ant-select-selection-placeholder,
+.console-content .ant-result-title,
+.console-content .ant-result-subtitle,
+.console-content .ant-modal-confirm-content {
+  font-size: 14.5px;
+}
+.console-content .ant-result-title {
+  font-size: 20px;
+}
+.console-content .ant-input,
+.console-content .ant-input-affix-wrapper,
+.console-content .ant-input-number-input,
+.console-content .ant-select,
+.console-content .ant-select-selector {
+  font-size: 14.5px;
+}
+
+/* 按钮 / 标签 */
+.console-content .ant-btn {
+  font-size: 14px;
+  font-weight: 600;
+  border-radius: 10px;
+}
+.console-content .ant-btn-sm {
+  font-size: 14px;
+  height: 36px;
+}
+.console-content .ant-tag {
+  font-size: 13px;
+  line-height: 20px;
+  padding: 0 8px;
+  border-radius: 6px;
+}
+.console-content .ant-badge .ant-badge-count,
+.console-content .ant-badge-status-text {
+  font-size: 13px;
+}
+
+/* 卡片 → 纸面 */
+.console-content .ant-card {
+  border-radius: var(--r-lg);
+  border-color: var(--line);
+  box-shadow: var(--shadow-1);
+  background: #fff;
+}
+.console-content .ant-card > .ant-card-head {
+  min-height: auto;
+  padding: 10px 16px;
+  border-bottom-color: var(--line-soft);
+}
+.console-content .ant-card > .ant-card-head .ant-card-head-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.console-content .ant-card > .ant-card-body {
+  padding: 14px 16px;
+}
+
+/* 台账表 */
+.console-content .ant-table-wrapper .ant-table {
+  font-size: 14.5px;
+  color: var(--ink);
+}
+.console-content .ant-table-wrapper .ant-table-thead > tr > th {
+  padding: 11px 14px !important;
+  background: var(--surface-2) !important;
+  color: var(--ink-3) !important;
+  font-size: 13.5px !important;
+  font-weight: 600 !important;
+  border-bottom: 1px solid var(--line) !important;
+  white-space: nowrap;
+}
+.console-content .ant-table-wrapper .ant-table-tbody > tr > td {
+  padding: 11px 14px !important;
+  font-size: 14.5px !important;
+  border-bottom: 1px solid var(--line-soft) !important;
+  vertical-align: top;
+}
+.console-content .ant-table-wrapper .ant-table-tbody > tr.ant-table-row:hover > td {
+  background: #fafbf9 !important;
+}
+.console-content .ant-table-wrapper .ant-table-tbody > tr.ant-table-row-selected > td {
+  background: var(--primary-soft) !important;
+}
+.console-content .ant-table-wrapper .ant-table-cell .ant-typography {
+  font-size: inherit;
+}
+.console-content .ant-table-wrapper .ant-pagination {
+  margin: 14px 0 2px;
+}
+.console-content .ant-table-wrapper .ant-pagination-total-text {
+  font-size: 13px;
+  color: var(--ink-3);
+}
+
+/* 页签 */
+.console-content .ant-tabs .ant-tabs-tab {
+  font-size: 15px;
+}
+.console-content .ant-tabs-top > .ant-tabs-nav {
+  margin-bottom: 16px;
+}
+.console-content .ant-tabs-top > .ant-tabs-nav::before {
+  border-bottom-color: var(--line);
+}
+
+/* 提示 / 描述 / 空态 */
+.console-content .ant-alert {
+  border-radius: var(--r-lg);
+}
+.console-content .ant-descriptions .ant-descriptions-item-label {
+  color: var(--ink-3);
+}
+.console-content .ant-empty {
+  margin-block: 20px;
+}
+.console-content .ant-empty .ant-empty-description {
+  font-size: 14px;
+  color: var(--ink-3);
+}
+.console-content .ant-spin-text {
+  font-size: 13px;
+}
+
+/* 抽屉 / 弹窗（portal 在 body 下，全局统一；字号下限/标题/宽度不溢出视口） */
+.ant-modal [style*="font-size: 11"],
+.ant-modal [style*="font-size: 12"],
+.ant-drawer [style*="font-size: 11"],
+.ant-drawer [style*="font-size: 12"] {
+  font-size: 13px !important;
+}
+.ant-modal .ant-modal-title,
+.ant-drawer .ant-drawer-title {
+  font-family: var(--font-serif);
+  font-weight: 600;
+}
+.ant-modal .ant-modal-title {
+  font-size: 23px;
+  line-height: 1.35;
+}
+.ant-modal .ant-modal-body,
+.ant-drawer .ant-drawer-body {
+  font-size: 14.5px;
+  line-height: 1.6;
+}
+.ant-drawer .ant-drawer-content-wrapper {
+  max-width: 100vw !important;
+}
+.ant-drawer .ant-table-wrapper .ant-table-thead > tr > th {
+  background: var(--surface-2);
+  color: var(--ink-3);
+  font-size: 13px;
+  font-weight: 600;
+}
+.ant-drawer .ant-table-wrapper .ant-table-tbody > tr > td {
+  font-size: 14px;
+}
+.ant-drawer .ant-typography,
+.ant-drawer .ant-descriptions-item-content,
+.ant-drawer .ant-descriptions-item-label {
+  font-size: 14px;
+}
+.ant-modal .ant-typography,
+.ant-modal .ant-form-item-label > label,
+.ant-modal .ant-form-item-explain {
+  font-size: 14px;
+}
+.ant-drawer .ant-tag,
+.ant-modal .ant-tag {
+  font-size: 13px;
+}
+.ant-drawer code,
+.ant-drawer kbd,
+.ant-drawer samp,
+.ant-drawer pre,
+.ant-modal code,
+.ant-modal kbd,
+.ant-modal samp,
+.ant-modal pre {
+  font-family: var(--font-mono), Consolas, 'SFMono-Regular', monospace !important;
+  font-size: 13px !important;
+}
+.ant-drawer .kb-hint,
+.ant-modal .kb-hint {
+  font-size: 13px !important;
+}
+
+/* 旧页空态的轻量提示（概览 / 旧管理页） */
+.console-content .overview-empty {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 14px 0;
+  color: var(--ink-3);
+  font-size: 14px;
+}
+.console-content .overview-empty .anticon {
+  color: var(--primary);
+  font-size: 16px;
+}

@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>业务系统 · 列表 · AI 办公平台 样稿</title>
+  <link rel="stylesheet" href="../assets/app.css">
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="01-home.html" aria-label="AI 办公平台 首页">
+    <span class="brand-mark">秘</span>
+    <span class="brand-name">AI 办公平台</span>
+    <span class="brand-sep"></span>
+    <span class="brand-org">随州供电</span>
+  </a>
+  <nav class="nav" aria-label="主导航">
+    <a href="01-home.html" class="">首页</a>
+    <a href="02-secretary-chat.html" class="">我的秘书</a>
+    <a href="08-systems-list.html" class="active" aria-current="page">工作台</a>
+  </nav>
+  <div class="topbar-right">
+    <button class="bell" type="button" aria-label="通知，3 条未读">
+      <span class="ic i-bell "></span>
+      <span class="badge-count">3</span>
+    </button>
+    <div class="user-chip">
+      <span class="avatar user">王</span>
+      <span class="name">王建国</span>
+      <span class="ic i-chev-d sm"></span>
+    </div>
+  </div>
+</header>
+<div class="console">
+<aside class="sidebar" aria-label="工作台导航">
+  <div class="side-group">
+    <div class="side-label">总览</div>
+    <a class="side-item" href="11-admin-dashboard.html"><span class="ic i-grid "></span><span>仪表盘</span></a>
+  </div>
+  <div class="side-group">
+    <div class="side-label">业务</div>
+    <a class="side-item active" href="08-systems-list.html" aria-current="page"><span class="ic i-folder "></span><span>业务系统</span></a>
+    <a class="side-item" href="#"><span class="ic i-task "></span><span>事项定义</span></a>
+  </div>
+  <div class="side-group">
+    <div class="side-label">数据</div>
+    <a class="side-item" href="#"><span class="ic i-db "></span><span>数据源</span></a>
+    <a class="side-item" href="#"><span class="ic i-table "></span><span>数据集与字段</span></a>
+    <a class="side-item" href="13-admin-metrics.html"><span class="ic i-chart "></span><span>指标口径</span></a>
+  </div>
+  <div class="side-group">
+    <div class="side-label">规则</div>
+    <a class="side-item" href="#"><span class="ic i-filter "></span><span>业务规则</span></a>
+    <a class="side-item" href="#"><span class="ic i-shield "></span><span>权限</span></a>
+  </div>
+  <div class="side-group">
+    <div class="side-label">运行</div>
+    <a class="side-item" href="12-admin-audit.html"><span class="ic i-list "></span><span>审计</span></a>
+    <a class="side-item" href="#"><span class="ic i-check-circle "></span><span>评测</span></a>
+    <a class="side-item" href="#"><span class="ic i-msg "></span><span>反馈与改进</span></a>
+  </div>
+  <div class="side-group">
+    <div class="side-label">系统</div>
+    <a class="side-item" href="#"><span class="ic i-users "></span><span>账号与权限</span></a>
+    <a class="side-item" href="#"><span class="ic i-upload "></span><span>配置发布</span></a>
+    <a class="side-item" href="#"><span class="ic i-settings "></span><span>系统设置</span></a>
+  </div>
+  <div class="side-foot">配置只影响平台，不改业务数据。<br><a href="#">查看操作手册</a></div>
+</aside>
+<main class="console-main">
+<div class="console-page systems-page">
+  <div class="page-head">
+    <div>
+      <h1>业务系统</h1>
+      <p class="page-sub">2 个已接入 · 1 个扫描中。秘书回答时会标注来源系统。</p>
+    </div>
+    <div class="page-actions">
+      <a class="btn btn-primary" href="09-onboarding.html"><span class="ic i-plus "></span> 接入新系统</a>
+    </div>
+  </div>
+
+  <div class="stat-strip mb-5">
+    <div class="stat-cell">
+      <div class="lab">已接入系统</div>
+      <div class="val">2</div>
+      <div class="sub">随州供电业务系统 · 营销日报文件库（样例）</div>
+    </div>
+    <div class="stat-cell">
+      <div class="lab">数据集 / 指标</div>
+      <div class="val">4<small>/</small>9</div>
+      <div class="sub">随州 3 / 6，样例 1 / 3</div>
+    </div>
+    <div class="stat-cell">
+      <div class="lab">事项</div>
+      <div class="val">2</div>
+      <div class="sub">工单状态变更等</div>
+    </div>
+    <div class="stat-cell">
+      <div class="lab">需要处理</div>
+      <div class="val" style="color:var(--amber)">1</div>
+      <div class="sub">财务预算系统正在扫描</div>
+    </div>
+  </div>
+
+  <section class="sheet">
+    <table class="table">
+      <thead>
+        <tr>
+          <th>系统</th>
+          <th>连接</th>
+          <th>内容</th>
+          <th>最近扫描</th>
+          <th>状态</th>
+          <th style="text-align:right">操作</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>
+            <div class="t-main">随州供电业务系统</div>
+            <div class="t-sub mono">suizhou · 供电业务 · 负责人 王建国</div>
+          </td>
+          <td><span class="tag line">API</span> <span class="tag line">MySQL 只读</span></td>
+          <td><div class="tnum">数据集 3 · 指标 6 · 事项 2</div></td>
+          <td><div class="tnum">今天 09:12</div><div class="t-sub">v1.2 · 42 秒</div></td>
+          <td><span class="status green"><span class="dot"></span>已接入</span></td>
+          <td>
+            <div class="t-actions" style="justify-content:flex-end">
+              <a href="10-package-edit.html">编辑接入包</a>
+              <a href="#">重新扫描</a>
+              <a href="#">查看</a>
+            </div>
+          </td>
+        </tr>
+        <tr>
+          <td>
+            <div class="t-main">营销日报文件库 <span class="tag line" style="height:22px;margin-left:4px">样例</span></div>
+            <div class="t-sub mono">demo_file · 文件 · 负责人 刘艳</div>
+          </td>
+          <td><span class="tag line">文件</span> <span class="tag line">每日 08:00</span></td>
+          <td><div class="tnum">数据集 1 · 指标 3 · 事项 0</div></td>
+          <td><div class="tnum">今天 08:00</div><div class="t-sub">v1.0 · 8 秒</div></td>
+          <td><span class="status green"><span class="dot"></span>已接入</span></td>
+          <td>
+            <div class="t-actions" style="justify-content:flex-end">
+              <a href="10-package-edit.html">编辑接入包</a>
+              <a href="#">重新扫描</a>
+              <a href="#">查看</a>
+            </div>
+          </td>
+        </tr>
+        <tr>
+          <td>
+            <div class="t-main">财务预算系统</div>
+            <div class="t-sub mono">budget · API · 负责人 王建国</div>
+          </td>
+          <td><span class="tag line">API</span> <span class="tag line">扫描中</span></td>
+          <td><div class="tnum" style="color:var(--ink-3)">读接口和结构…</div></td>
+          <td>
+            <div class="row-flex" style="gap:8px">
+              <span class="progress" style="width:88px"><i style="width:34%"></i></span>
+              <span class="tnum">34%</span>
+            </div>
+            <div class="t-sub">已运行 12 秒</div>
+          </td>
+          <td><span class="status blue"><span class="dot"></span>扫描中</span></td>
+          <td>
+            <div class="t-actions" style="justify-content:flex-end">
+              <a href="#">查看扫描</a>
+              <a href="#">取消</a>
+            </div>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+    <div class="ledger-foot">
+      <span>接入包版本与扫描记录都会保留，可回看。</span>
+      <a class="btn-link" href="#">查看扫描记录 <span class="ic i-chev-r sm"></span></a>
+    </div>
+  </section>
+
+  <div class="callout pine mt-5">
+    <span class="ic i-info "></span>
+    <div>重新扫描不会改已有数据与事项；只有点「确认接入」才会新增版本。指标与事项都挂在系统下，回答会标注来源系统。</div>
+  </div>
+</div>
+</main>
+</div>
+<span class="mock-badge">设计样稿 · 示例数据</span>
+<script src="../assets/mock.js"></script>
+</body>
+</html>

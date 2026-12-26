@@ -1,0 +1,82 @@
+# ============================================================================
+# 示例第二系统接入包（二轮 AP-02 多系统样例）
+# 重要：这是「示例第二系统，非随州业务」，数据为演示样例（本机 PG office_demo2 库
+#       public.ledger_ledger，5 行），不接 examination/venue_ai/dp，也不改 dlj_data。
+# 凭证：DEMO2_DB_RO 在上传/编辑页填一次（本机 PG DSN），包内不写明文。
+# ============================================================================
+package_version: 1
+
+system:
+  code: demo_ledger
+  name: 本地示例台账系统
+  owner: admin
+  description: 示例第二系统，非随州业务，数据为演示样例（5 行台账）
+  env: demo
+
+connections:
+  - key: db
+    type: postgres
+    host: 127.0.0.1
+    port: 5434
+    database: office_demo2
+    schema: public
+    readonly: true
+    credential_ref: DEMO2_DB_RO
+
+apis: []
+
+tables:
+  - name: ledger_ledger
+    connection: db
+    schema: public
+    object: ledger
+    time_field: period
+    description: 示例第二系统台账表（单位/事项/金额/期间/状态，5 行演示样例）
+    # 无组织层级字段；管理员可看全部
+
+metrics:
+  - code: ledger_amount_total
+    name: 台账金额合计
+    formula: sum(amount)
+    table: ledger_ledger
+    dimensions: [unit, item, status]
+    time_field: period
+    unit: 元
+    synonyms: [示例台账金额合计, 示例系统金额合计]
+    owner: admin
+    definition: 示例第二系统台账金额合计（演示样例数据，按期间/单位/事项/状态可拆；非随州业务）
+
+cases: []
+
+rules: []
+
+permissions:
+  functions:
+    - {role: user, function: office.module.data_query, allowed: true}
+  data_policies:
+    - subject_type: role
+      subject_value: admin
+      table: ledger_ledger
+      scope_kind: all
+      row_limit: 2000
+      enabled: true
+
+acceptance_questions:
+  - scope: metric
+    ref: ledger_amount_total
+    question: 示例台账系统 2026 年 11 月台账金额合计是多少？
+    expected:
+      query: {period: "2026-11"}
+      expect: {value: 4300.50}
+  - scope: metric
+    ref: ledger_amount_total
+    question: 示例台账系统 2026 年 12 月台账金额合计是多少？
+    expected:
+      query: {period: "2026-12"}
+      expect: {value: 6000.25}
+
+docs:
+  - name: 示例第二系统说明（演示样例数据，非随州业务）
+    path: docs/06-口径与数据/2026-12-23-示例台账系统接入包.yaml
+    kind: sample
+    description: 本机 PG office_demo2.public.ledger_ledger，5 行样例；仅用于验证多系统并存与来源区分。

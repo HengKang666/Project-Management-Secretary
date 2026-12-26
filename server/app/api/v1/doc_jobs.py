@@ -15,6 +15,7 @@ from fastapi.responses import FileResponse, JSONResponse
 
 from app.core.deps import CurrentActor, get_current_actor
 from app.secretary import doc_jobs
+from app.services import dispatch_from_digest as D
 
 router = APIRouter(tags=["办公文档"])
 
@@ -30,6 +31,22 @@ TASKS = {
 
 def _http(exc: doc_jobs.JobError) -> HTTPException:
     return HTTPException(status_code=exc.status, detail={"code": exc.code, "message": exc.message})
+
+
+def _me(actor: CurrentActor) -> dict:
+    from app.services import identity as scope
+
+    return scope.of(actor)
+
+
+def _people(actor: CurrentActor):
+    """责任单位 → 候选人查询函数（业务库只读；查不到不阻断预览）。"""
+    def query(unit: str) -> list[dict]:
+        from app.services import identity as scope
+
+        return scope.candidates(unit_name=unit)
+
+    return query
 
 
 @router.post("/docs/jobs", status_code=202, summary="建文档任务（异步，返回 job_id 轮询）")
@@ -103,7 +120,6 @@ def cancel(job_id: str, actor: CurrentActor = Depends(get_current_actor)):
 # 为什么不自动派：派错人、派错时限要担责（见 dispatch_from_digest 的注释）。
 @router.post("/docs/jobs/{job_id}/to-dispatch", summary="速读结果 → 拟办清单（预览，不落库）")
 def preview_dispatch(job_id: str, actor: CurrentActor = Depends(get_current_actor)):
-    from app.secretary import dispatch_from_digest as D
     try:
         meta = doc_jobs.load(job_id, actor.user_id)
     except doc_jobs.JobError as exc:
@@ -112,8 +128,9 @@ def preview_dispatch(job_id: str, actor: CurrentActor = Depends(get_current_acto
         return {"error": "只有速读任务（digest）能转派单", "task": meta.get("task")}
     items = ((meta.get("result") or {}).get("items")) or []
     plan = D.plan_tasks(items)
+    warnings = plan["warnings"] + D.resolve_owners(plan["tasks"], _people(actor))
     return {"job_id": job_id, "file_name": (meta.get("result") or {}).get("file_name"),
-            **plan}
+            "tasks": plan["tasks"], "warnings": warnings}
 
 
 @router.post("/docs/jobs/{job_id}/dispatch", summary="确认下达：按拟办清单建任务（会真派单）")
@@ -121,9 +138,10 @@ async def apply_dispatch(job_id: str, request: Request,
                          actor: CurrentActor = Depends(get_current_actor)):
     """按拟办清单建任务。默认**只建拟办**，`confirm=true` 才真下发。
 
-    真下发走现有派单通道（`services.dispatch_service`），本接口只做"把清单交过去"。
+    真下发走 `app.chat.task_store.create_task`（新四表），本接口只做"把清单交过去"。
+    2026-12-10：原 `services.dispatch_service` 已随旧派单链删除，改由
+    `services.dispatch_from_digest.create_tasks` 转换后写今日待办。
     """
-    from app.secretary import dispatch_from_digest as D
     data = await _read_json(request) if request.headers.get("content-length") not in (None, "0") \
         else {}
     try:
@@ -134,28 +152,17 @@ async def apply_dispatch(job_id: str, request: Request,
         return {"error": "只有速读任务（digest）能转派单", "task": meta.get("task")}
 
     plan = D.plan_tasks(((meta.get("result") or {}).get("items")) or [])
+    warnings = plan["warnings"] + D.resolve_owners(plan["tasks"], _people(actor))
     payloads = [D.to_payload(t, session_id=job_id) for t in plan["tasks"]]
     if not data.get("confirm"):
         return {"job_id": job_id, "need_confirm": True,
                 "message": "这是拟办清单；确认后传 {\"confirm\": true} 才真建任务",
-                "payloads": payloads, "warnings": plan["warnings"]}
+                "payloads": payloads, "warnings": warnings}
 
-    try:
-        from app.services import dispatch_service as SVC
-    except Exception as exc:                       # noqa: BLE001
-        return {"error": "派单模块不可用：%s" % str(exc)[:160], "payloads": payloads}
-
-    created, failed = [], []
-    for p in payloads:
-        try:
-            fn = getattr(SVC, "create_task_from_payload", None) or getattr(SVC, "create_task", None)
-            if fn is None:
-                return {"error": "派单模块没有可用的建任务入口", "payloads": payloads}
-            created.append(fn(p))
-        except Exception as exc:                   # noqa: BLE001
-            failed.append({"payload": p, "error": str(exc)[:200]})
-    return {"job_id": job_id, "created": created, "failed": failed,
-            "warnings": plan["warnings"]}
+    res = D.create_tasks(_me(actor), plan["tasks"],
+                         dedupe_prefix="dispatch:%s" % job_id, source="digest")
+    return {"job_id": job_id, "created": res["created"], "failed": res["failed"],
+            "warnings": warnings + res["warnings"]}
 
 @router.post("/docs/jobs/batch", status_code=202, summary="批量建文档任务（一次多份文件）")
 async def create_batch(request: Request, background: BackgroundTasks,

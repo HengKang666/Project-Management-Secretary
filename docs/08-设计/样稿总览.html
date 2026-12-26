@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>「清墨」AI 办公平台二轮设计样稿总览</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #F2F4EF; color: #1A2421; font-family: 'Noto Sans SC','Microsoft YaHei','PingFang SC',sans-serif; font-size: 15px; line-height: 1.6; }
+  a { color: #0E4F45; text-decoration: none; }
+  a:hover { text-decoration: underline; text-underline-offset: 3px; }
+  .wrap { max-width: 1280px; margin: 0 auto; padding: 40px 28px 64px; }
+  .head { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; margin-bottom: 10px; }
+  .brand { display: inline-flex; align-items: center; gap: 10px; font-size: 14px; color: #4A5853; margin-bottom: 18px; }
+  .mark { width: 32px; height: 32px; border-radius: 9px; background: #0E4F45; color: #fff; display: grid; place-items: center; font-family: 'Noto Serif SC','SimSun',serif; font-size: 19px; font-weight: 600; }
+  h1 { font-family: 'Noto Serif SC','SimSun',serif; font-weight: 600; font-size: 38px; letter-spacing: .01em; margin: 0 0 10px; line-height: 1.3; }
+  .lead { color: #4A5853; max-width: 760px; line-height: 1.75; }
+  .meta { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
+  .tag { display: inline-flex; align-items: center; height: 26px; padding: 0 10px; border-radius: 6px; background: #E7F0EC; color: #0A3832; font-size: 13px; font-weight: 600; }
+  .tag.line { background: transparent; border: 1px solid #CBD4CD; color: #4A5853; font-weight: 500; }
+  .principles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin: 26px 0 10px; }
+  .principle { background: #fff; border: 1px solid #E2E7E1; border-radius: 14px; padding: 16px 18px; }
+  .principle b { display: block; font-size: 15px; margin-bottom: 3px; }
+  .principle span { color: #62706B; font-size: 13.5px; line-height: 1.65; }
+  .cols { columns: 2; column-gap: 22px; margin-top: 24px; }
+  .card { break-inside: avoid; background: #fff; border: 1px solid #E2E7E1; border-radius: 16px; overflow: hidden; margin-bottom: 22px; box-shadow: 0 1px 2px rgba(17,42,36,.05); }
+  .shot { display: block; background: #F7F8F5; border-bottom: 1px solid #E2E7E1; }
+  .shot img { display: block; width: 100%; height: auto; }
+  .body { padding: 15px 18px 14px; }
+  .body h2 { font-size: 17px; font-weight: 600; margin: 0 0 4px; }
+  .body p { margin: 0 0 10px; color: #62706B; font-size: 13.5px; line-height: 1.65; }
+  .links { display: flex; gap: 16px; font-size: 13.5px; font-weight: 600; }
+  .foot { margin-top: 12px; padding-top: 20px; border-top: 1px solid #E2E7E1; color: #62706B; font-size: 13px; line-height: 1.8; }
+  @media (max-width: 900px) { .cols { columns: 1; } .principles { grid-template-columns: 1fr; } h1 { font-size: 30px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="brand"><span class="mark">秘</span> AI 办公平台 · 二轮设计样稿</div>
+  <div class="head">
+    <div>
+      <h1>「清墨」：浅色、克制、可读</h1>
+      <p class="lead">给 40–50 岁办公人员的一套新界面：松烟绿主色、纸白底、衬线大标题配无衬线正文、等宽数字、台账式列表；一套顶栏，聚焦模式（首页 / 我的秘书）与控制台模式（工作台）两种框架。所有页面共用一套 token 与组件。</p>
+      <div class="meta"><span class="tag">设计系统与实现规范见同名 MD</span><span class="tag line">13 个页面 · 19 张截图</span><span class="tag line">设计基准 1440px</span></div>
+    </div>
+  </div>
+  <div class="principles">
+    <div class="principle"><b>一屏一件事</b><span>首页只做入口；对话即长会话；确认单不弹窗、放右侧或独立页。</span></div>
+    <div class="principle"><b>证据在手边</b><span>依据、改前改后、来源系统、办理进度始终可见；写操作先确认。</span></div>
+    <div class="principle"><b>看得清、点得中</b><span>正文 15–16px、最小 13px、按钮 44px、高对比、状态不只靠颜色。</span></div>
+  </div>
+  <div class="cols">
+<article class="card">
+      <a class="shot" href="png/01-home.png" target="_blank"><img src="png/01-home.png" alt="首页 样稿截图" loading="lazy"></a>
+      <div class="body">
+        <h2>首页</h2>
+        <p>问候 + 一个输入框入口 + 固定今日待办。首页不内联回答，点击/回车进入我的秘书。</p>
+        <div class="links"><a href="mockups/01-home.html">打开 HTML 样稿</a><a href="png/01-home.png" target="_blank">查看 PNG</a></div>
+      </div>
+    </article>
+<article class="card">
+      <a class="shot" href="png/02-secretary-chat-top.png" target="_blank"><img src="png/02-secretary-chat-top.png" alt="我的秘书 · 对话（更早一段） 样稿截图" loading="lazy"></a>
+      <div class="body">
+        <h2>我的秘书 · 对话（更早一段）</h2>
+        <p>一条长会话：语音转文字、“刚才那个通知”对齐到任务、通知回执卡。</p>
+        <div class="links"><a href="mockups/02-secretary-chat.html?scroll=top">打开 HTML 样稿</a><a href="png/02-secretary-chat-top.png" target="_blank">查看 PNG</a></div>
+      </div>
+    </article>
+<article class="card">
+      <a class="shot" href="png/02-secretary-chat.png" target="_blank"><img src="png/02-secretary-chat.png" alt="我的秘书 · 对话（最新一段） 样稿截图" loading="lazy"></a>
+      <div class="body">
+        <h2>我的秘书 · 对话（最新一段）</h2>
+        <p>办理脉络、任务卡、流式回复、右侧确认单与正在办；不是会话列表。</p>
+        <div class="links"><a href="mockups/02-secretary-chat.html">打开 HTML 样稿</a><a href="png/02-secretary-chat.png" target="_blank">查看 PNG</a></div>
+      </div>
+    </article>
+<article class="card">
+      <a class="shot" href="png/03-notice-inbox.png" target="_blank"><img src="png/03-notice-inbox.png" alt="通知 · 收件 样稿截图" loading="lazy"></a>
+      <div class="body">
+        <h2>通知 · 收件</h2>
+        <p>收件列表 + 详情，未读点、类型标签、直达确认单。</p>
+        <div class="links"><a href="mockups/03-secretary-notice.html?view=inbox">打开 HTML 样稿</a><a href="png/03-notice-inbox.png" target="_blank">查看 PNG</a></div>
+      </div>
+    </article>
+<article class="card">
+      <a class="shot" href="png/03-notice-sent.png" target="_blank"><img src="png/03-notice-sent.png" alt="通知 · 我发出的 样稿截图" loading="lazy"></a>
+      <div class="body">
+        <h2>通知 · 我发出的</h2>
+        <p>已读/已回执/未回执、未回执名单、催办与“一天一次”规则提示。</p>
+        <div class="links"><a href="mockups/03-secretary-notice.html?view=sent">打开 HTML 样稿</a><a href="png/03-notice-sent.png" target="_blank">查看 PNG</a></div>
+      </div>
+    </article>
+<article class="card">
+      <a class="shot" href="png/03-notice-compose.png" target="_blank"><img src="png/03-notice-compose.png" alt="写通知 / 下发任务 样稿截图" loading="lazy"></a>
+      <div class="body">
+        <h2>写通知 / 下发任务</h2>
+        <p>对象范围解析、标题正文、截止、回执开关、提醒；右侧发送前确认。</p>
+        <div class="links"><a href="mockups/03-secretary-notice.html?view=compose">打开 HTML 样稿</a><a href="png/03-notice-compose.png" target="_blank">查看 PNG</a></div>
+      </div>
+    </article>
+<article class="card">
+      <a class="shot" href="png/04-secretary-collab.png" target="_blank"><img src="png/04-secretary-collab.png" alt="我的秘书 · 协作 样稿截图" loading="lazy"></a>
+      <div class="body">
+        <h2>我的秘书 · 协作</h2>
+        <p>同事/群聊收进次级入口；消息单独归档，不混进秘书会话。</p>
+        <div class="links"><a href="mockups/04-secretary-collab.html">打开 HTML 样稿</a><a href="png/04-secretary-collab.png" target="_blank">查看 PNG</a></div>
+      </div>
+    </article>
+<article class="card">
+      <a class="shot" href="png/05-task.png" target="_blank"><img src="png/05-task.png" alt="任务页 样稿截图" loading="lazy"></a>
+      <div class="body">
+        <h2>任务页</h2>
+        <p>任务编号、负责人、截止、来源原话、进展时间线、相关事项；上下文只带这一件事。</p>
+        <div class="links"><a href="mockups/05-task.html">打开 HTML 样稿</a><a href="png/05-task.png" target="_blank">查看 PNG</a></div>
+      </div>
+    </article>
+<article class="card">
+      <a class="shot" href="png/06-case-confirm.png" target="_blank"><img src="png/06-case-confirm.png" alt="事项与确认单 样稿截图" loading="lazy"></a>
+      <div class="body">
+        <h2>事项与确认单</h2>
+        <p>改前/改后、依据、影响、不可撤销提示、详情、检查项与办理进度。</p>
+        <div class="links"><a href="mockups/06-case-confirm.html">打开 HTML 样稿</a><a href="png/06-case-confirm.png" target="_blank">查看 PNG</a></div>
+      </div>
+    </article>
+<article class="card">
+      <a class="shot" href="png/07-systems-empty.png" target="_blank"><img src="png/07-systems-empty.png" alt="业务系统 · 空状态 样稿截图" loading="lazy"></a>
+      <div class="body">
+        <h2>业务系统 · 空状态</h2>
+        <p>空态 + 接入入口 + 4 步流程提示。演示从空配置开始。</p>
+        <div class="links"><a href="mockups/07-systems-empty.html">打开 HTML 样稿</a><a href="png/07-systems-empty.png" target="_blank">查看 PNG</a></div>
+      </div>
+    </article>
+<article class="card">
+      <a class="shot" href="png/08-systems-list.png" target="_blank"><img src="png/08-systems-list.png" alt="业务系统 · 列表 样稿截图" loading="lazy"></a>
+      <div class="body">
+        <h2>业务系统 · 列表</h2>
+        <p>系统、连接、内容数量、最近扫描、状态与操作；含扫描中状态。</p>
+        <div class="links"><a href="mockups/08-systems-list.html">打开 HTML 样稿</a><a href="png/08-systems-list.png" target="_blank">查看 PNG</a></div>
+      </div>
+    </article>
+<article class="card">
+      <a class="shot" href="png/09-onboarding-upload.png" target="_blank"><img src="png/09-onboarding-upload.png" alt="接入新系统 · 上传 样稿截图" loading="lazy"></a>
+      <div class="body">
+        <h2>接入新系统 · 上传</h2>
+        <p>拖入接入包与附件；格式校验、待扫描提示、凭证说明。</p>
+        <div class="links"><a href="mockups/09-onboarding.html?view=upload">打开 HTML 样稿</a><a href="png/09-onboarding-upload.png" target="_blank">查看 PNG</a></div>
+      </div>
+    </article>
+<article class="card">
+      <a class="shot" href="png/09-onboarding-scan.png" target="_blank"><img src="png/09-onboarding-scan.png" alt="接入新系统 · 扫描结果 样稿截图" loading="lazy"></a>
+      <div class="body">
+        <h2>接入新系统 · 扫描结果</h2>
+        <p>连通结果、识别到的指标与事项草案、缺项待补；右侧确认接入。</p>
+        <div class="links"><a href="mockups/09-onboarding.html?view=scan">打开 HTML 样稿</a><a href="png/09-onboarding-scan.png" target="_blank">查看 PNG</a></div>
+      </div>
+    </article>
+<article class="card">
+      <a class="shot" href="png/10-package-edit.png" target="_blank"><img src="png/10-package-edit.png" alt="编辑接入包 · 表单 样稿截图" loading="lazy"></a>
+      <div class="body">
+        <h2>编辑接入包 · 表单</h2>
+        <p>连接与凭证引用（不回显）、接口表、版本与校验；另含 YAML 视图。</p>
+        <div class="links"><a href="mockups/10-package-edit.html">打开 HTML 样稿</a><a href="png/10-package-edit.png" target="_blank">查看 PNG</a></div>
+      </div>
+    </article>
+<article class="card">
+      <a class="shot" href="png/10-package-edit-yaml.png" target="_blank"><img src="png/10-package-edit-yaml.png" alt="编辑接入包 · YAML 样稿截图" loading="lazy"></a>
+      <div class="body">
+        <h2>编辑接入包 · YAML</h2>
+        <p>高级用户直接看原始 YAML；凭证仍只写引用名。</p>
+        <div class="links"><a href="mockups/10-package-edit.html?view=yaml">打开 HTML 样稿</a><a href="png/10-package-edit-yaml.png" target="_blank">查看 PNG</a></div>
+      </div>
+    </article>
+<article class="card">
+      <a class="shot" href="png/11-admin-dashboard.png" target="_blank"><img src="png/11-admin-dashboard.png" alt="工作台 · 运行概览 样稿截图" loading="lazy"></a>
+      <div class="body">
+        <h2>工作台 · 运行概览</h2>
+        <p>控制台壳：统一侧栏、统计条、业务系统健康、待处理与最近写操作。</p>
+        <div class="links"><a href="mockups/11-admin-dashboard.html">打开 HTML 样稿</a><a href="png/11-admin-dashboard.png" target="_blank">查看 PNG</a></div>
+      </div>
+    </article>
+<article class="card">
+      <a class="shot" href="png/12-admin-audit.png" target="_blank"><img src="png/12-admin-audit.png" alt="工作台 · 审计 样稿截图" loading="lazy"></a>
+      <div class="body">
+        <h2>工作台 · 审计</h2>
+        <p>筛选、台账表、来源与改前改后；每一条可回查。</p>
+        <div class="links"><a href="mockups/12-admin-audit.html">打开 HTML 样稿</a><a href="png/12-admin-audit.png" target="_blank">查看 PNG</a></div>
+      </div>
+    </article>
+<article class="card">
+      <a class="shot" href="png/12-admin-audit-detail.png" target="_blank"><img src="png/12-admin-audit-detail.png" alt="工作台 · 审计详情 样稿截图" loading="lazy"></a>
+      <div class="body">
+        <h2>工作台 · 审计详情</h2>
+        <p>右侧抽屉：运行信息、改前改后、依据与配置版本、幂等键与过程。</p>
+        <div class="links"><a href="mockups/12-admin-audit.html?view=detail">打开 HTML 样稿</a><a href="png/12-admin-audit-detail.png" target="_blank">查看 PNG</a></div>
+      </div>
+    </article>
+<article class="card">
+      <a class="shot" href="png/13-admin-metrics.png" target="_blank"><img src="png/13-admin-metrics.png" alt="工作台 · 指标口径 样稿截图" loading="lazy"></a>
+      <div class="body">
+        <h2>工作台 · 指标口径</h2>
+        <p>统一指标清单 + 口径详情 + 版本历史；口径、来源与版本清晰可查。</p>
+        <div class="links"><a href="mockups/13-admin-metrics.html">打开 HTML 样稿</a><a href="png/13-admin-metrics.png" target="_blank">查看 PNG</a></div>
+      </div>
+    </article>
+  </div>
+  <div class="foot">
+    说明：样稿中的姓名、数字、工单号、通知、扫描结果均为示例数据，不代表真实业务；页面右下角有“设计样稿 · 示例数据”标记。<br>
+    复现：<code>cd D:\秘书智能体\docs\08-设计 && node tools\build.mjs && node tools\render.mjs</code>（截图由 Playwright 以 1440 宽、1.5x 渲染；长页按整页高度输出）。<br>
+    源文件：设计 token 与组件样式在 <a href="assets/app.css">assets/app.css</a>，页面模板在 <code>tools/pages/</code>，静态样稿在 <a href="mockups/">mockups/</a>。
+  </div>
+</div>
+</body>
+</html>

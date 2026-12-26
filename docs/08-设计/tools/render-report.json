@@ -1,0 +1,261 @@
+[
+  {
+    "shot": "01-home",
+    "w": 1440,
+    "h": 1000,
+    "issues": [],
+    "docH": 1000,
+    "chat": null,
+    "fonts": {
+      "sans": true,
+      "serif": true,
+      "mono": true
+    }
+  },
+  {
+    "shot": "02-secretary-chat",
+    "w": 1440,
+    "h": 1000,
+    "issues": [
+      "chatScroll overflow 1153/746"
+    ],
+    "docH": 1000,
+    "chat": {
+      "st": 407,
+      "sh": 1153,
+      "ch": 746
+    },
+    "fonts": {
+      "sans": true,
+      "serif": true,
+      "mono": true
+    }
+  },
+  {
+    "shot": "02-secretary-chat-top",
+    "w": 1440,
+    "h": 1000,
+    "issues": [
+      "chatScroll overflow 1153/746"
+    ],
+    "docH": 1000,
+    "chat": {
+      "st": 0,
+      "sh": 1153,
+      "ch": 746
+    },
+    "fonts": {
+      "sans": true,
+      "serif": true,
+      "mono": true
+    }
+  },
+  {
+    "shot": "03-notice-inbox",
+    "w": 1440,
+    "h": 1000,
+    "issues": [],
+    "docH": 1000,
+    "chat": null,
+    "fonts": {
+      "sans": true,
+      "serif": true,
+      "mono": true
+    }
+  },
+  {
+    "shot": "03-notice-sent",
+    "w": 1440,
+    "h": 1000,
+    "issues": [],
+    "docH": 1000,
+    "chat": null,
+    "fonts": {
+      "sans": true,
+      "serif": true,
+      "mono": true
+    }
+  },
+  {
+    "shot": "03-notice-compose",
+    "w": 1440,
+    "h": 1000,
+    "issues": [],
+    "docH": 1000,
+    "chat": null,
+    "fonts": {
+      "sans": true,
+      "serif": true,
+      "mono": true
+    }
+  },
+  {
+    "shot": "04-secretary-collab",
+    "w": 1440,
+    "h": 1000,
+    "issues": [],
+    "docH": 1000,
+    "chat": null,
+    "fonts": {
+      "sans": true,
+      "serif": true,
+      "mono": true
+    }
+  },
+  {
+    "shot": "05-task",
+    "w": 1440,
+    "h": 1092,
+    "issues": [],
+    "docH": 1092,
+    "chat": null,
+    "fonts": {
+      "sans": true,
+      "serif": true,
+      "mono": true
+    }
+  },
+  {
+    "shot": "06-case-confirm",
+    "w": 1440,
+    "h": 1204,
+    "issues": [],
+    "docH": 1204,
+    "chat": null,
+    "fonts": {
+      "sans": true,
+      "serif": true,
+      "mono": true
+    }
+  },
+  {
+    "shot": "07-systems-empty",
+    "w": 1440,
+    "h": 1000,
+    "issues": [],
+    "docH": 1000,
+    "chat": null,
+    "fonts": {
+      "sans": true,
+      "serif": true,
+      "mono": true
+    }
+  },
+  {
+    "shot": "08-systems-list",
+    "w": 1440,
+    "h": 1000,
+    "issues": [],
+    "docH": 1000,
+    "chat": null,
+    "fonts": {
+      "sans": true,
+      "serif": true,
+      "mono": true
+    }
+  },
+  {
+    "shot": "09-onboarding-upload",
+    "w": 1440,
+    "h": 1000,
+    "issues": [],
+    "docH": 1000,
+    "chat": null,
+    "fonts": {
+      "sans": true,
+      "serif": true,
+      "mono": true
+    }
+  },
+  {
+    "shot": "09-onboarding-scan",
+    "w": 1440,
+    "h": 1277,
+    "issues": [],
+    "docH": 1277,
+    "chat": null,
+    "fonts": {
+      "sans": true,
+      "serif": true,
+      "mono": true
+    }
+  },
+  {
+    "shot": "10-package-edit",
+    "w": 1440,
+    "h": 1194,
+    "issues": [],
+    "docH": 1194,
+    "chat": null,
+    "fonts": {
+      "sans": true,
+      "serif": true,
+      "mono": true
+    }
+  },
+  {
+    "shot": "10-package-edit-yaml",
+    "w": 1440,
+    "h": 1061,
+    "issues": [],
+    "docH": 1061,
+    "chat": null,
+    "fonts": {
+      "sans": true,
+      "serif": true,
+      "mono": true
+    }
+  },
+  {
+    "shot": "11-admin-dashboard",
+    "w": 1440,
+    "h": 1000,
+    "issues": [],
+    "docH": 1000,
+    "chat": null,
+    "fonts": {
+      "sans": true,
+      "serif": true,
+      "mono": true
+    }
+  },
+  {
+    "shot": "12-admin-audit",
+    "w": 1440,
+    "h": 1000,
+    "issues": [],
+    "docH": 1000,
+    "chat": null,
+    "fonts": {
+      "sans": true,
+      "serif": true,
+      "mono": true
+    }
+  },
+  {
+    "shot": "12-admin-audit-detail",
+    "w": 1440,
+    "h": 1000,
+    "issues": [],
+    "docH": 1000,
+    "chat": null,
+    "fonts": {
+      "sans": true,
+      "serif": true,
+      "mono": true
+    }
+  },
+  {
+    "shot": "13-admin-metrics",
+    "w": 1440,
+    "h": 1000,
+    "issues": [],
+    "docH": 1000,
+    "chat": null,
+    "fonts": {
+      "sans": true,
+      "serif": true,
+      "mono": true
+    }
+  }
+]

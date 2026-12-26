@@ -107,7 +107,7 @@ export default function Overview() {
           dataSource={sessions}
           pagination={false}
           onRow={(r) => ({
-            onClick: () => navigate(`/chat?session=${encodeURIComponent(r.id)}`),
+            onClick: () => navigate(`/agent-chat?session=${encodeURIComponent(r.id)}`),
             style: { cursor: 'pointer' },
           })}
           locale={{

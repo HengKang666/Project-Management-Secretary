@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>工作台 · 运行概览 · AI 办公平台 样稿</title>
+  <link rel="stylesheet" href="../assets/app.css">
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="01-home.html" aria-label="AI 办公平台 首页">
+    <span class="brand-mark">秘</span>
+    <span class="brand-name">AI 办公平台</span>
+    <span class="brand-sep"></span>
+    <span class="brand-org">随州供电</span>
+  </a>
+  <nav class="nav" aria-label="主导航">
+    <a href="01-home.html" class="">首页</a>
+    <a href="02-secretary-chat.html" class="">我的秘书</a>
+    <a href="08-systems-list.html" class="active" aria-current="page">工作台</a>
+  </nav>
+  <div class="topbar-right">
+    <button class="bell" type="button" aria-label="通知，3 条未读">
+      <span class="ic i-bell "></span>
+      <span class="badge-count">3</span>
+    </button>
+    <div class="user-chip">
+      <span class="avatar user">王</span>
+      <span class="name">王建国</span>
+      <span class="ic i-chev-d sm"></span>
+    </div>
+  </div>
+</header>
+<div class="console">
+<aside class="sidebar" aria-label="工作台导航">
+  <div class="side-group">
+    <div class="side-label">总览</div>
+    <a class="side-item active" href="11-admin-dashboard.html" aria-current="page"><span class="ic i-grid "></span><span>仪表盘</span></a>
+  </div>
+  <div class="side-group">
+    <div class="side-label">业务</div>
+    <a class="side-item" href="08-systems-list.html"><span class="ic i-folder "></span><span>业务系统</span></a>
+    <a class="side-item" href="#"><span class="ic i-task "></span><span>事项定义</span></a>
+  </div>
+  <div class="side-group">
+    <div class="side-label">数据</div>
+    <a class="side-item" href="#"><span class="ic i-db "></span><span>数据源</span></a>
+    <a class="side-item" href="#"><span class="ic i-table "></span><span>数据集与字段</span></a>
+    <a class="side-item" href="13-admin-metrics.html"><span class="ic i-chart "></span><span>指标口径</span></a>
+  </div>
+  <div class="side-group">
+    <div class="side-label">规则</div>
+    <a class="side-item" href="#"><span class="ic i-filter "></span><span>业务规则</span></a>
+    <a class="side-item" href="#"><span class="ic i-shield "></span><span>权限</span></a>
+  </div>
+  <div class="side-group">
+    <div class="side-label">运行</div>
+    <a class="side-item" href="12-admin-audit.html"><span class="ic i-list "></span><span>审计</span></a>
+    <a class="side-item" href="#"><span class="ic i-check-circle "></span><span>评测</span></a>
+    <a class="side-item" href="#"><span class="ic i-msg "></span><span>反馈与改进</span></a>
+  </div>
+  <div class="side-group">
+    <div class="side-label">系统</div>
+    <a class="side-item" href="#"><span class="ic i-users "></span><span>账号与权限</span></a>
+    <a class="side-item" href="#"><span class="ic i-upload "></span><span>配置发布</span></a>
+    <a class="side-item" href="#"><span class="ic i-settings "></span><span>系统设置</span></a>
+  </div>
+  <div class="side-foot">配置只影响平台，不改业务数据。<br><a href="#">查看操作手册</a></div>
+</aside>
+<main class="console-main">
+<div class="console-page">
+  <div class="page-head">
+    <div>
+      <h1>运行概览</h1>
+      <p class="page-sub">2026年12月24日 星期四 · 随州供电 · 以下数字为示例</p>
+    </div>
+    <div class="page-actions">
+      <button class="btn btn-ghost btn-sm" type="button"><span class="ic i-refresh "></span> 刷新</button>
+    </div>
+  </div>
+
+  <div class="stat-strip">
+    <div class="stat-cell">
+      <div class="lab">今日对话</div>
+      <div class="val">128<small>条</small></div>
+      <div class="sub">较昨日 +12 · 含协作</div>
+    </div>
+    <div class="stat-cell">
+      <div class="lab">本周办理事项</div>
+      <div class="val">14<small>件</small></div>
+      <div class="sub">完成 11 · 进行中 3</div>
+    </div>
+    <div class="stat-cell">
+      <div class="lab">待确认</div>
+      <div class="val">2<small>件</small></div>
+      <div class="sub">最晚 15 分钟内有效</div>
+    </div>
+    <div class="stat-cell">
+      <div class="lab">写操作成功率</div>
+      <div class="val">99.2<small>%</small></div>
+      <div class="sub">本周 128 次 · 失败 1 次</div>
+    </div>
+  </div>
+
+  <div class="dash-grid">
+    <div class="stack">
+      <section class="panel">
+        <div class="panel-head">
+          <h3>业务系统</h3>
+          <a class="btn-link" href="08-systems-list.html">全部业务系统 <span class="ic i-chev-r sm"></span></a>
+        </div>
+        <div class="panel-body panel-list">
+          <div class="row">
+            <span class="row-ico"><span class="ic i-db "></span></span>
+            <div class="row-body">
+              <div class="row-title">随州供电业务系统</div>
+              <div class="row-sub">API + MySQL 只读 · 指标 6 · 事项 2</div>
+            </div>
+            <div class="row-side">今天 09:12 扫描</div>
+            <span class="status green"><span class="dot"></span>正常</span>
+          </div>
+          <div class="row">
+            <span class="row-ico"><span class="ic i-folder "></span></span>
+            <div class="row-body">
+              <div class="row-title">营销日报文件库 <span class="tag line" style="height:22px;margin-left:4px">样例</span></div>
+              <div class="row-sub">文件 · 指标 3 · 每天 08:00 更新</div>
+            </div>
+            <div class="row-side">今天 08:00</div>
+            <span class="status green"><span class="dot"></span>正常</span>
+          </div>
+          <div class="row">
+            <span class="row-ico amber"><span class="ic i-db "></span></span>
+            <div class="row-body">
+              <div class="row-title">财务预算系统</div>
+              <div class="row-sub">API · 扫描到 34% · 待补凭证</div>
+            </div>
+            <div class="row-side">扫描中</div>
+            <span class="status blue"><span class="dot"></span>扫描中</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">
+          <h3>最近写操作</h3>
+          <a class="btn-link" href="12-admin-audit.html">审计 <span class="ic i-chev-r sm"></span></a>
+        </div>
+        <div class="panel-body panel-list">
+          <div class="row">
+            <span class="row-ico"><span class="ic i-task "></span></span>
+            <div class="row-body">
+              <div class="row-title">工单状态变更 <span class="tnum" style="font-weight:400;color:var(--ink-3)">20261224001</span></div>
+              <div class="row-sub">王建国 · 待处理 → 已处理</div>
+            </div>
+            <div class="row-side mono">09:41</div>
+            <span class="status green"><span class="dot"></span>成功</span>
+          </div>
+          <div class="row">
+            <span class="row-ico"><span class="ic i-sendplane "></span></span>
+            <div class="row-body">
+              <div class="row-title">发送通知 · 三季度预算执行情况报送</div>
+              <div class="row-sub">王建国 · 发给 10 个供电所</div>
+            </div>
+            <div class="row-side mono">09:39</div>
+            <span class="status green"><span class="dot"></span>成功</span>
+          </div>
+          <div class="row">
+            <span class="row-ico"><span class="ic i-refresh "></span></span>
+            <div class="row-body">
+              <div class="row-title">重新扫描 · 随州供电业务系统</div>
+              <div class="row-sub">王建国 · v1.2</div>
+            </div>
+            <div class="row-side mono">09:12</div>
+            <span class="status green"><span class="dot"></span>成功</span>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <div class="stack">
+      <section class="panel">
+        <div class="panel-head">
+          <h3>需要你处理</h3>
+          <span class="tag amber">3 项</span>
+        </div>
+        <div class="panel-body">
+          <div class="need-item">
+            <span class="need-ico amber"><span class="ic i-alert "></span></span>
+            <div>
+              <div class="t">补全财务预算系统的数据库凭证</div>
+              <div class="s">扫描到 2 个接口；凭证缺失，再扫还需要它</div>
+            </div>
+            <a class="btn-link" href="10-package-edit.html">去补</a>
+          </div>
+          <div class="need-item">
+            <span class="need-ico pine"><span class="ic i-task "></span></span>
+            <div>
+              <div class="t">1 条配置待发布</div>
+              <div class="s">指标口径 wo_pending · 草稿</div>
+            </div>
+            <a class="btn-link" href="10-package-edit.html">去发布</a>
+          </div>
+          <div class="need-item">
+            <span class="need-ico amber"><span class="ic i-sendplane "></span></span>
+            <div>
+              <div class="t">3 个供电所还没回执</div>
+              <div class="s">三季度预算执行情况 · 明天 17:00 截止</div>
+            </div>
+            <a class="btn-link" href="03-secretary-notice.html?view=sent">去催办</a>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">
+          <h3>最近</h3>
+        </div>
+        <div class="panel-body panel-list">
+          <div class="row">
+            <span class="row-ico"><span class="ic i-check-circle "></span></span>
+            <div class="row-body">
+              <div class="row-title">张伟已回执</div>
+              <div class="row-sub">三季度预算执行情况 · 还差 3 人</div>
+            </div>
+            <div class="row-side">昨天</div>
+          </div>
+          <div class="row">
+            <span class="row-ico"><span class="ic i-calendar "></span></span>
+            <div class="row-body">
+              <div class="row-title">明天 09:00 周期任务</div>
+              <div class="row-sub">工单流转月度核对 · 4 人</div>
+            </div>
+            <div class="row-side">提醒</div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</div>
+</main>
+</div>
+<span class="mock-badge">设计样稿 · 示例数据</span>
+<script src="../assets/mock.js"></script>
+</body>
+</html>

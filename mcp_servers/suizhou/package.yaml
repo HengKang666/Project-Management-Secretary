@@ -1,0 +1,300 @@
+# ============================================================================
+# 随州供电业务系统 · MCP 数据包（2026-12-25 MCP-01）
+# 来源：docs/06-口径与数据/2026-12-23-随州供电业务系统接入包.yaml
+# 保留：connections / apis / tables / metrics / docs
+# 去掉：cases / rules / trigger / slots / permissions / acceptance_questions
+# 凭证：只写 credential_ref（不写明文）；由服务从环境变量或平台库
+#       office.access_credential（PKG_suizhou_<ref>）解析。
+# 随州接口：默认 http://127.0.0.1:11999（环境变量 SUIZHOU_BASE_URL 可覆盖）；
+#           context-path=/api，本包 apis.path 已含 /api。
+# 只读库：dlj_data 业务表 + ai_data AI 表，MySQL 只读事务查询。
+# ============================================================================
+package_version: 1
+system:
+  code: suizhou
+  name: 随州供电业务系统
+  owner: admin
+  description: 随州供电业务系统（本地 11999 接口 + MySQL dlj_data/ai_data 只读）；MCP 数据包，凭证只引用 credential_ref。
+  env: prod
+connections:
+- key: api
+  type: http
+  base_url: http://127.0.0.1:11999
+  test_path: /api/doc.html
+  auth:
+    mode: user_sso
+    provider: suizhou
+  timeout_s: 10
+- key: db_dlj
+  type: mysql
+  host: 47.121.183.81
+  port: 3306
+  database: dlj_data
+  readonly: true
+  credential_ref: SUZHOU_DB_RO
+- key: db_ai
+  type: mysql
+  host: 47.121.183.81
+  port: 3306
+  database: ai_data
+  readonly: true
+  credential_ref: SUZHOU_DB_RO
+apis:
+- key: workorder.get
+  name: 查询工单
+  method: POST
+  path: /api/power/workOrder/get
+  mode: read
+  connection: api
+  object: work_order
+  input:
+    params_in: query
+    properties:
+      id:
+        type: integer
+        required: true
+  output:
+    wrapper: ResponseDTO
+    data: PowerWorkOrderVO
+    properties:
+      id:
+        type: integer
+      workCode:
+        type: string
+      workName:
+        type: string
+      workStatus:
+        type: integer
+      powerCompanyId:
+        type: integer
+      powerCompanyName:
+        type: string
+      supplyCompanyName:
+        type: string
+      powerAreaId:
+        type: integer
+      powerAreaName:
+        type: string
+      powerLineId:
+        type: integer
+      powerLineName:
+        type: string
+      applicantId:
+        type: integer
+      applicantNo:
+        type: string
+      applicantName:
+        type: string
+      projectType:
+        type: string
+      workType:
+        type: string
+      workLevel:
+        type: string
+      budgetTotal:
+        type: number
+      budgetEngineering:
+        type: number
+      budgetMaterial:
+        type: number
+      deletedFlag:
+        type: integer
+      createTime:
+        type: string
+      updateTime:
+        type: string
+      approvalStatus:
+        type: integer
+      flowStatus:
+        type: integer
+      currentNodeName:
+        type: string
+      currentTaskId:
+        type: integer
+      acceptanceList:
+        type: array
+  description: PowerWorkOrderController.get；@NoNeedLogin，query 参数 id，返回 ResponseDTO<PowerWorkOrderVO>（72 字段，含嵌套数组）。
+- key: workorder.updateStatus
+  name: 修改工单状态
+  method: POST
+  path: /api/power/workOrder/updateStatus
+  mode: write
+  connection: api
+  object: work_order
+  risk: L2
+  confirm: true
+  input:
+    params_in: query
+    properties:
+      id:
+        type: integer
+        required: true
+      workStatus:
+        type: integer
+        required: true
+        enum:
+        - 0
+        - 1
+        - 2
+        - 3
+        - 4
+        - 5
+        - 6
+        - 7
+        - 9
+        - 10
+  output:
+    wrapper: ResponseDTO
+    data: String
+    properties:
+      code:
+        type: integer
+      msg:
+        type: string
+  description: 只改 work_status 的专用接口（query 参数 id/workStatus，无 body）。不要用 /api/power/workOrder/update（全量、会清空成本明细）。
+- key: budgetExecution.dashboard
+  name: 预算执行看板
+  method: GET
+  path: /api/power/budgetExecution/dashboard
+  mode: read
+  connection: api
+  object: budget_exec
+  input:
+    params_in: query
+    properties:
+      year:
+        type: integer
+        required: false
+      countyCompanyId:
+        type: integer
+        required: false
+      powerStationId:
+        type: integer
+        required: false
+  output:
+    wrapper: ResponseDTO
+    description: 年度预算与项目执行统计（按账号数据权限；字段以真实接口响应为准）。
+  description: 预算执行年度统计；执行预算口径按后端实现（3/6/7/10 等，详见校正版预算口径文档）；随州接口要求登录。
+- key: auth.loginInfo
+  name: 当前登录用户信息
+  method: GET
+  path: /api/login/getLoginInfo
+  mode: read
+  connection: api
+  object: login_info
+  description: 内部调用（不暴露为工具）：按 Authorization 解析当前随州用户的 loginName、administratorFlag、powerCompanyId、powerSupplyCompanyId，仅用于 query_metric 的 data_scope。
+tables:
+- name: t_power_work_order
+  connection: db_dlj
+  schema: dlj_data
+  object: work_order
+  time_field: create_time
+  org_fields:
+    station: power_company_id
+  description: 随州业务工单主表（dlj_data）：状态按 WorkStatusEnum 0..10；deleted_flag='0' 有效；时间口径 create_time；该表只有供电所字段 power_company_id（varchar），无县字段。
+- name: t_power_company_budget_result
+  connection: db_dlj
+  schema: dlj_data
+  object: budget_result
+  time_field: year
+  org_fields:
+    station: power_station_id
+    county: county_company_id
+  description: 随州预算分配结果（dlj_data）：deleted_flag=0 有效；年度 year；组织字段 county_company_id/power_station_id；金额 budget_amount。
+- name: t_power_ai_work_order
+  connection: db_ai
+  schema: ai_data
+  object: ai_work_order
+  time_field: year
+  org_fields:
+    station: power_station_id
+    county: county_company_id
+  description: 随州 AI 工单镜像（ai_data，当前有效；非 dlj_data 旧镜像）：work_status 为粗粒度 0/2/3/NULL，无 deleted_flag、无 create_time；年度 year；不与业务表 0..10 状态混用。
+metrics:
+- code: wo_count
+  name: 工单数
+  formula: count(id)
+  table: t_power_work_order
+  dimensions:
+  - work_status
+  - power_company_id
+  - project_type
+  time_field: create_time
+  filters:
+  - field: deleted_flag
+    op: '='
+    value: '0'
+  unit: 个
+  synonyms:
+  - 工单数量
+  owner: admin
+  definition: 统计周期内随州业务工单表 t_power_work_order 未删除（deleted_flag='0'）的工单数；时间口径 create_time；状态口径为业务 WorkStatusEnum 0..10（不混用 AI 粗粒度状态）。
+- code: wo_budget_total
+  name: 工单预算合计
+  formula: sum(budget_total)
+  table: t_power_work_order
+  dimensions:
+  - work_status
+  - power_company_id
+  - project_type
+  time_field: create_time
+  filters:
+  - field: deleted_flag
+    op: '='
+    value: '0'
+  unit: 元
+  synonyms:
+  - 工单预算总额
+  owner: admin
+  definition: 统计周期内随州业务工单表 t_power_work_order 未删除工单的预算总额（budget_total 合计）；时间口径 create_time。
+- code: budget_amount_total
+  name: 预算金额合计
+  formula: sum(budget_amount)
+  table: t_power_company_budget_result
+  dimensions:
+  - county_company_id
+  - power_station_id
+  - county_company_name
+  time_field: year
+  filters:
+  - field: deleted_flag
+    op: '='
+    value: 0
+  unit: 元
+  synonyms:
+  - 预算合计
+  - 预算金额
+  owner: admin
+  definition: 统计年度内随州预算结果表 t_power_company_budget_result 未删除（deleted_flag=0）的预算金额合计（budget_amount）；时间口径 year。
+- code: ai_wo_count
+  name: AI 工单数
+  formula: count(id)
+  table: t_power_ai_work_order
+  dimensions:
+  - work_status
+  - county_company_id
+  - power_station_id
+  - work_type
+  time_field: year
+  filters: []
+  unit: 个
+  synonyms:
+  - AI 镜像工单数
+  owner: admin
+  definition: 统计年度内随州 AI 工单镜像表 ai_data.t_power_ai_work_order 的工单数；work_status 为粗粒度 0/2/3/NULL，该表无 deleted_flag、无 create_time；时间口径 year。
+docs:
+- id: 33
+  name: 随州工单管理流程与状态规则（校正版）
+  path: docs/07-使用与分析/2026-12-23-随州知识库校正版/随州工单管理流程与状态规则（校正版）.md
+  kind: process
+  description: 知识库 id=23「随州供电业务知识库（校正版）」，文档 id=33。以 PowerWorkOrderController/WorkStatusEnum 为准：改状态用 POST /api/power/workOrder/updateStatus（query id/workStatus）；状态 0..10 无“已处理”，演示映射到 6 施工中；7 会生成验收任务应避免；update 全量会清空成本明细。
+- id: 34
+  name: 随州工单接口说明（校正版）
+  path: docs/07-使用与分析/2026-12-23-随州知识库校正版/随州工单接口说明（校正版）.md
+  kind: process
+  description: 知识库 id=23「随州供电业务知识库（校正版）」，文档 id=34。工单接口真实签名：POST /api/power/workOrder/get（query id，匿名可读）与 POST /api/power/workOrder/updateStatus（query id/workStatus，无 body）；不要用 update 改状态（会清空成本明细）。
+- id: 35
+  name: 随州工单与预算统计口径（校正版）
+  path: docs/07-使用与分析/2026-12-23-随州知识库校正版/随州工单与预算统计口径（校正版）.md
+  kind: process
+  description: 知识库 id=23「随州供电业务知识库（校正版）」，文档 id=35。dlj_data 业务表（t_power_work_order 有 deleted_flag/create_time、状态 0..10）vs ai_data AI 表（t_power_ai_work_order 在 ai_data，无 deleted_flag/create_time，状态粗粒度 0/2/3/NULL）；dlj_data 中是旧镜像。预算执行口径 3/6/7/10 见该文档。

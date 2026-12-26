@@ -199,13 +199,13 @@ def apply(cfg: dict, admin: dict | None = None) -> dict:
             # `_READY` 闸，不清就会「以为已经建过」，新库里这三张表根本不会建。
             reset_caches()
             _prepare_db(cfg)
-            # 任务/预警的 wf_* 表跟着现场库走：切到新库时在这里补建（换现场不用手工建表）。
+            # 预警/工作流表跟着现场库走（wf_* 表在这里补建，换现场不用手工建表）。
             try:
-                from app.workflow import store as _wf_store
+                from app.wf import models as _wf_models
 
-                _wf_store.ensure_tables()
-            except Exception as exc:                  # noqa: BLE001 - 工作流是二期功能，建不出来不挡切库
-                print("[site] wf 表补建失败（任务/预警页会空）：%s: %s"
+                _wf_models.ensure_tables()
+            except Exception as exc:                  # noqa: BLE001 - 建不出来不挡切库
+                print("[site] 预警/工作流表补建失败（相关页会空）：%s: %s"
                       % (type(exc).__name__, str(exc)[:120]), flush=True)
             admin_res = _ensure_admin(cfg["admin"])
             reset_caches()

@@ -26,13 +26,16 @@
 
 from __future__ import annotations
 
+import logging
 from typing import Literal
 
-from sqlalchemy import ColumnElement, Select, and_, or_, select, true
+from sqlalchemy import ColumnElement, Select, and_, false, or_, select, true
 from sqlalchemy.orm import Session
 
 from app.core.deps import CurrentActor
 from app.models import Document
+
+logger = logging.getLogger(__name__)
 
 # 两种视角。调用方必须显式选择，避免「顺手用了管理口径」造成越权。
 Scope = Literal["manage", "search"]
@@ -62,12 +65,23 @@ def visible_document_filter(
     """
     # 管理员在管理视图可见全部
     if scope == SCOPE_MANAGE and actor.is_admin:
-        return true()
+        base = true()
+    else:
+        conditions: list[ColumnElement[bool]] = [doc_cls.visibility == "public"]  # type: ignore[attr-defined]
+        if actor.user_id is not None:
+            conditions.append(doc_cls.owner_id == actor.user_id)  # type: ignore[attr-defined]
+        base = or_(*conditions)
+    # CORE-02：在现有可见性之上叠加 office.doc_policy（deny 优先 / allow 放行；
+    # 无匹配规则时原样返回 base，旧接口默认结果不变）。
+    # QA-FIX-01：策略叠加/读取异常时 fail-closed（返回 false()，本轮一律不可见），
+    # 不允许异常把原本 deny 的文档放回 base 旧口径。
+    try:
+        from app.office import policy as office_policy
 
-    conditions: list[ColumnElement[bool]] = [doc_cls.visibility == "public"]  # type: ignore[attr-defined]
-    if actor.user_id is not None:
-        conditions.append(doc_cls.owner_id == actor.user_id)  # type: ignore[attr-defined]
-    return or_(*conditions)
+        return office_policy.overlay_doc_visibility(actor, doc_cls, base)
+    except Exception as exc:  # noqa: BLE001 - 安全：失败即拒绝
+        logger.warning("office doc_policy overlay failed, deny all documents: %s", exc)
+        return false()
 
 
 def apply_visibility(

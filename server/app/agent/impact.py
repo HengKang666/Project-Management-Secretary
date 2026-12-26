@@ -74,8 +74,10 @@ def _p_tool_schema():
 
 def _p_sessions(user_id):
     from app.agent import db
-    n = db.one('select count(*) n from qa.agent_session where user_id=%s', (user_id,))['n']
-    rows = db.query('select id, title, updated_at from qa.agent_session where user_id=%s '
+    n = db.one('select count(*) n from qa.agent_session where user_id=%s and deleted_flag = 0',
+               (user_id,))['n']
+    rows = db.query('select id, title, updated_at from qa.agent_session '
+                    'where user_id=%s and deleted_flag = 0 '
                     'order by updated_at desc limit 5', (user_id,))
     return _table(['id', 'title', 'updated_at'], rows, size='%d 个会话' % n)
 

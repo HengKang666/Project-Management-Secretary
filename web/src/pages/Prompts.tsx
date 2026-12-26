@@ -109,7 +109,7 @@ function AgentTab() {
   return (
     <Paragraph style={{ margin: 0 }}>
       身份在问数线链路的第 6 项（装配 system）；回答风格、技能读取范围、工具开关、模型在{' '}
-      <Link to="/admin/agent">智能体页</Link>。
+      <Link to="/workbench/agent">智能体页</Link>。
     </Paragraph>
   )
 }

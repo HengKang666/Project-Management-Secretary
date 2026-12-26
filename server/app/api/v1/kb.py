@@ -22,6 +22,16 @@ from app.services.ingestion import IngestError, reindex_knowledge_base
 router = APIRouter(prefix="/kb", tags=["知识库"])
 
 
+def _reset_qa_scope_cache() -> None:
+    """建库/改 qa_enabled/删库后清默认检索范围缓存（kb_adapter 60s TTL）。"""
+    try:
+        from app.secretary import kb_adapter
+
+        kb_adapter.reset_default_cache()
+    except Exception:                                   # noqa: BLE001 - 清缓存失败不挡接口
+        pass
+
+
 @router.post(
     "",
     response_model=KnowledgeBaseOut,
@@ -35,6 +45,7 @@ def create_kb(
     db: Session = Depends(get_db),
 ):
     kb = kb_service.create_knowledge_base(db, actor=actor, payload=payload)
+    _reset_qa_scope_cache()
     audit.log_action(
         db,
         actor=actor,
@@ -108,6 +119,7 @@ def update_kb(
 
     old_chunk = (kb.chunk_size, kb.chunk_overlap)
     kb = kb_service.update_knowledge_base(db, kb=kb, payload=payload)
+    _reset_qa_scope_cache()
 
     audit.log_action(
         db,
@@ -151,6 +163,7 @@ def delete_kb(
 
     name = kb.name
     result = kb_service.delete_knowledge_base(db, kb=kb)
+    _reset_qa_scope_cache()
     audit.log_action(
         db,
         actor=actor,

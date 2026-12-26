@@ -3,6 +3,7 @@ import { Navigate, useNavigate } from 'react-router-dom'
 import { Alert, Button, Card, Form, Input, Space, Typography } from 'antd'
 import { ClusterOutlined, LockOutlined, UserOutlined } from '@ant-design/icons'
 import { useAuth } from '../store/auth'
+import { getToken } from '../api/client'
 
 const { Title, Text, Paragraph } = Typography
 
@@ -11,15 +12,16 @@ export default function Login() {
   const navigate = useNavigate()
   const [error, setError] = useState<string>('')
 
-  if (user) {
-    return <Navigate to="/chat" replace />
+  // 本地缓存有 user 但 token 已没了（被清/过期）时不跳首页，否则 RequireAuth 会再送回 /login 形成循环
+  if (user && getToken()) {
+    return <Navigate to="/" replace />
   }
 
   const onFinish = async (values: { username: string; password: string }) => {
     setError('')
     try {
       await login(values.username, values.password)
-      navigate('/chat')
+      navigate('/')
     } catch (e) {
       setError((e as Error).message)
     }
