@@ -1,12 +1,16 @@
 # -*- coding: utf-8 -*-
 """MCP-02 管理 API：`/api/office/admin/mcp/*`（仅管理员）。
 
-- GET  /services                         登记服务列表 + 工具（含 safety/readOnlyHint）+ 资源摘要 + 缓存时间
+- GET  /services                         登记服务列表 + 工具（含配置/安全提示）+ 资源摘要 + 缓存时间
+- POST /services                         新增服务（code 唯一；凭据不存表、不回显）
 - GET  /services/{code}                  单个服务详情
-- POST /services/{code}/refresh          刷新 discovery（用当前管理员自己的随州 token）
-- POST /services/{code}/invoke           调用工具（只读直接调；写/未知工具返回 confirmation_required，
-                                         再带 confirm_id+confirm=true 调用后执行 + 回读）
-- GET  /services/{code}/resource?uri=    读取 MCP 资源（数据包摘要/文档；当前管理员本人随州登录态）
+- PUT  /services/{code}                  编辑/停用/启用服务（含 auth_mode）
+- DELETE /services/{code}                删除服务及其工具配置（调用日志保留）
+- GET  /services/{code}/tools            工具配置列表（含未启用工具）
+- PUT  /services/{code}/tools/{tool_name} 编辑/启用工具配置（kind/enabled/业务名/说明/回读）
+- POST /services/{code}/refresh          刷新 discovery（按 auth_mode 取凭据）；返回新增/变更/消失差异
+- POST /services/{code}/invoke           按已启用工具调用（读直接调；写必须确认后执行 + 回读）
+- GET  /services/{code}/resource?uri=    读取 MCP 资源（数据包摘要/文档；按 auth_mode）
 - GET  /calls                            最近的 MCP 调用/确认/回读运行记录
 """
 from __future__ import annotations
@@ -29,6 +33,36 @@ class InvokeIn(BaseModel):
     arguments: dict = Field(default_factory=dict)
     confirm_id: str = ''
     confirm: bool = False
+
+
+class ServiceIn(BaseModel):
+    code: str
+    name: str
+    description: str = ''
+    owner: str = ''
+    endpoint: str
+    auth_mode: str = 'user_delegated'
+    enabled: bool = True
+
+
+class ServicePatch(BaseModel):
+    name: str | None = None
+    description: str | None = None
+    owner: str | None = None
+    endpoint: str | None = None
+    auth_mode: str | None = None
+    enabled: bool | None = None
+
+
+class ToolConfigIn(BaseModel):
+    business_name: str | None = None
+    description: str | None = None
+    kind: str | None = None
+    enabled: bool | None = None
+    readback_tool: str | None = None
+    readback_field: str | None = None
+    readback_args: dict[str, str] | None = None
+    readback_expect_arg: str | None = None
 
 
 def require_admin(actor: CurrentActor = Depends(get_current_actor)) -> CurrentActor:
@@ -55,6 +89,14 @@ def list_mcp_services(actor: CurrentActor = Depends(require_admin)):
     return {'items': items, 'total': len(items)}
 
 
+@router.post('/services', summary='新增 MCP 服务')
+def create_mcp_service(body: ServiceIn, actor: CurrentActor = Depends(require_admin)):
+    try:
+        return {'service': mcp_service.create_service(body.model_dump())}
+    except McpHostError as exc:
+        _raise(exc)
+
+
 @router.get('/services/{code}', summary='MCP 服务详情')
 def get_mcp_service(code: str, actor: CurrentActor = Depends(require_admin)):
     svc = mcp_service.get_service_public(code)
@@ -62,6 +104,43 @@ def get_mcp_service(code: str, actor: CurrentActor = Depends(require_admin)):
         raise HTTPException(status_code=404, detail={
             'code': 'MCP_SERVICE_NOT_FOUND', 'message': '没有登记这个 MCP 服务：%s' % code})
     return {'service': svc}
+
+
+@router.put('/services/{code}', summary='编辑/停用/启用 MCP 服务')
+def update_mcp_service(code: str, body: ServicePatch,
+                       actor: CurrentActor = Depends(require_admin)):
+    try:
+        return {'service': mcp_service.update_service(code, body.model_dump(exclude_unset=True))}
+    except McpHostError as exc:
+        _raise(exc)
+
+
+@router.delete('/services/{code}', summary='删除 MCP 服务及其工具配置')
+def delete_mcp_service(code: str, actor: CurrentActor = Depends(require_admin)):
+    try:
+        out = mcp_service.delete_service(code)
+        return {'deleted': True, **out}
+    except McpHostError as exc:
+        _raise(exc)
+
+
+@router.get('/services/{code}/tools', summary='MCP 工具配置列表（含未启用）')
+def list_mcp_tool_configs(code: str, actor: CurrentActor = Depends(require_admin)):
+    try:
+        items = mcp_service.list_tool_configs(code)
+        return {'items': items, 'total': len(items)}
+    except McpHostError as exc:
+        _raise(exc)
+
+
+@router.put('/services/{code}/tools/{tool_name}', summary='编辑/启用 MCP 工具配置')
+def update_mcp_tool_config(code: str, tool_name: str, body: ToolConfigIn,
+                           actor: CurrentActor = Depends(require_admin)):
+    try:
+        return {'tool': mcp_service.update_tool_config(
+            code, tool_name, body.model_dump(exclude_unset=True))}
+    except McpHostError as exc:
+        _raise(exc)
 
 
 @router.post('/services/{code}/refresh', summary='刷新 MCP discovery（工具与资源缓存）')

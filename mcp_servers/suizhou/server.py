@@ -1,14 +1,16 @@
 # -*- coding: utf-8 -*-
-"""随州供电业务系统 MCP 服务（MCP-01，示例）。
+"""随州供电业务系统 MCP 服务（MCP-V2）。
 
 - Streamable HTTP（SDK 默认路径 /mcp），默认 127.0.0.1:8310（MCP_SUIZHOU_HOST/PORT 可覆盖）。
-- 工具：workorder_get / workorder_update_status / budget_execution_dashboard / query_metric。
-- 资源：suizhou://package、suizhou://docs/{id}（id = 33/34/35）。
-- 身份：HTTP 请求头 Authorization: Bearer <token> 原样转发给随州接口；不打印/不落盘；
-        写工具无 token 时明确拒绝；本服务不保存、不使用任何管理员 token。
+- 工具面是业务动作，不按接口逐个暴露：查工单、我的待审批、流程历史、供电所/县公司查询、
+  预算执行、指标、供电所线损、单笔审批、施工进度登记。
+- 资源：suizhou://package、suizhou://dict/work-status、suizhou://metrics、
+        suizhou://docs/{id}（id = 75/76/77/78/79/80）。
+- 身份：HTTP 请求头 Authorization: Bearer <当前用户的随州登录态> 原样转发给随州接口；
+        不打印、不落盘；无登录态不返回任何数据；本服务不保存、不使用任何管理员 token。
 - 数据包：mcp_servers/suizhou/package.yaml；只读库凭证从环境变量或平台库
         office.access_credential（PKG_<system>_<credential_ref>，与平台同一加密方式）解析；
-        明文凭证不返回、不写日志。
+        明文凭证不返回、不写日志、不进入工具结果。
 - query_metric 只按数据包内已定义的指标/维度/口径生成只读 SELECT，不接受任意 SQL。
 """
 from __future__ import annotations
@@ -21,7 +23,7 @@ import re
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 from urllib.parse import unquote, urlsplit
 
 import httpx
@@ -41,6 +43,13 @@ WORK_STATUS_TEXT = {
     0: "草稿", 1: "提交审核", 2: "审核中", 3: "审核通过待施工", 4: "已驳回",
     5: "已取消", 6: "施工中", 7: "施工完成待验收", 9: "已修改待重新提交", 10: "验收完成",
 }
+PROJECT_TYPE_TEXT = {1: "项目申报", 2: "缺陷治理"}
+TASK_STATUS_TEXT = {0: "待处理", 1: "处理中", 2: "已完成", 3: "已驳回"}
+FLOW_STATUS_TEXT = {0: "草稿", 1: "进行中", 2: "已完成", 3: "已取消"}
+ACCEPTANCE_NODES = {"COUNTY_ACCEPTANCE", "MARKETING_ACCEPTANCE"}
+SOURCE = "随州供电业务系统"
+MAX_PAGE_SIZE = 20
+DEFAULT_PAGE_SIZE = 10
 
 
 class PackError(Exception):
@@ -154,7 +163,7 @@ def _api_base_url() -> str:
     conn = get_connection("api") or {}
     base = (_env("SUIZHOU_BASE_URL") or str(conn.get("base_url") or "")).strip().rstrip("/")
     if not base:
-        raise ApiError("未配置随州接口地址（SUIZHOU_BASE_URL 或 package connections.api.base_url）")
+        raise ApiError("随州业务系统暂时不可用，请稍后重试。")
     return base
 
 
@@ -162,6 +171,17 @@ def _api_base_url() -> str:
 
 def _redact(text: str) -> str:
     return re.sub(r"(?i)\bbearer\s+[A-Za-z0-9._~+/=-]+", "Bearer ***", str(text or ""))
+
+
+def _safe_message(text: str) -> str:
+    """模型可见的错误文本：去掉 URL/内部路径/库表名/包装名，避免泄露实现细节。"""
+    s = _redact(str(text or ""))
+    s = re.sub(r"https?://\S+", "", s)
+    s = re.sub(r"/api/\S*", "", s)
+    s = re.sub(r"\bt_[A-Za-z0-9_]+\b", "业务数据", s)
+    s = re.sub(r"(?i)ResponseDTO", "", s)
+    s = re.sub(r"\s+", " ", s).strip()
+    return s[:400]
 
 
 def _bearer(ctx: Context | None) -> str:
@@ -185,46 +205,54 @@ def _bearer(ctx: Context | None) -> str:
     return ""
 
 
-def _suizhou_call(api_key: str, params: dict | None = None, auth_header: str = "") -> dict:
+def _suizhou_call(api_key: str, params: dict | None = None, auth_header: str = "",
+                  body: dict | None = None, path_params: dict | None = None,
+                  timeout_s: float | None = None) -> dict:
     api = get_api(api_key)
     if not api:
-        raise ApiError("数据包缺少接口定义：%s" % api_key)
-    path = str(api.get("path") or "")
-    if not path.startswith("/") or ".." in path or "://" in path:
-        raise ApiError("数据包接口路径不合法：%s" % api_key)
+        raise ApiError("随州业务系统暂时不可用，请稍后重试。")
+    raw_path = str(api.get("path") or "")
+    if not raw_path.startswith("/") or ".." in raw_path or "://" in raw_path:
+        raise ApiError("随州业务系统暂时不可用，请稍后重试。")
+    path = raw_path
+    for key in re.findall(r"\{([A-Za-z_][A-Za-z0-9_]*)\}", raw_path):
+        value = (path_params or {}).get(key)
+        if not isinstance(value, int) or isinstance(value, bool) or value <= 0:
+            raise ApiError("随州业务系统暂时不可用，请稍后重试。")
+        path = path.replace("{%s}" % key, str(value))
+    if "{" in path:
+        raise ApiError("随州业务系统暂时不可用，请稍后重试。")
     url = _api_base_url() + path
     method = str(api.get("method") or "GET").upper()
     headers = {"Accept": "application/json"}
     if auth_header:
         headers["Authorization"] = auth_header
-    timeout = float((get_connection("api") or {}).get("timeout_s") or 10)
+    timeout = float(timeout_s if timeout_s is not None else ((get_connection("api") or {}).get("timeout_s") or 10))
     query = {k: v for k, v in (params or {}).items() if v is not None}
     try:
         with httpx.Client(timeout=max(timeout, 1.0), trust_env=False,
                           follow_redirects=False) as client:
-            resp = client.request(method, url, params=query or None, headers=headers)
+            resp = client.request(method, url, params=query or None, json=body, headers=headers)
     except httpx.TimeoutException:
-        raise ApiError("随州接口超时，请稍后重试：%s" % url) from None
+        raise ApiError("随州业务系统响应超时，请稍后重试（本次未改数据）。") from None
     except httpx.HTTPError:
-        raise ApiError("连不上随州接口：%s" % url) from None
+        raise ApiError("暂时连不上随州业务系统，请稍后重试（本次未改数据）。") from None
     try:
-        body = resp.json()
+        payload = resp.json()
     except Exception:  # noqa: BLE001
-        raise ApiError("随州接口返回的不是 JSON（HTTP %d）" % resp.status_code) from None
-    if not isinstance(body, dict):
-        raise ApiError("随州接口返回格式不认识（HTTP %d）" % resp.status_code)
-    code = body.get("code")
+        raise ApiError("随州业务系统返回结果异常，请稍后重试（本次未改数据）。") from None
+    if not isinstance(payload, dict):
+        raise ApiError("随州业务系统返回结果异常，请稍后重试（本次未改数据）。")
+    code = payload.get("code")
     ok_code = code is None or str(code) in ("0", "200")
-    if resp.status_code >= 400 or not ok_code or body.get("ok") is False:
-        msg = _redact(str(body.get("msg") or body.get("message") or "").strip())
+    if resp.status_code >= 400 or not ok_code or payload.get("ok") is False:
+        msg = _safe_message(str(payload.get("msg") or payload.get("message") or ""))
         if str(code) == "30007":
-            raise ApiError("需要随州登录：%s" % (msg or "您还未登录或登录失效，请重新登录！"))
+            raise ApiError("需要随州登录：您的随州登录已失效，请重新登录后重试。")
         if str(code) == "30005":
-            raise ApiError("随州接口无权限（30005）：%s" % (msg or "无权限"))
-        raise ApiError("随州接口返回失败（HTTP %d%s）：%s" % (
-            resp.status_code, ("，code=%s" % code) if code is not None else "",
-            msg or "未知错误"))
-    return body
+            raise ApiError("随州业务系统提示无权限：%s" % (msg or "无法执行该操作。"))
+        raise ApiError(msg or "随州业务系统未能完成该操作，请稍后重试。")
+    return payload
 
 
 def _login_info(auth_header: str) -> dict:
@@ -247,15 +275,13 @@ def _as_int(v) -> int | None:
 def require_login(auth_header: str) -> dict:
     """所有工具的前置：必须带当前用户有效的随州登录态；失效/出错一律拒绝，不返回数据。"""
     if not auth_header:
-        raise LoginRequired(
-            "需要随州登录：缺少 Authorization: Bearer <当前用户的随州 token>；"
-            "本服务不匿名返回数据，也不使用管理员代操。")
+        raise LoginRequired("需要随州登录：请先登录随州业务系统，再重试；本服务不返回匿名数据，也不使用管理员代操。")
     try:
         info = _login_info(auth_header)
     except ApiError as exc:
-        msg = str(exc)
+        msg = _safe_message(str(exc))
         if not msg.startswith("需要随州登录"):
-            msg = "需要随州登录：无法确认当前随州登录态（%s）" % msg
+            msg = "需要随州登录：无法确认当前登录状态（%s）" % msg
         raise LoginRequired(msg) from None
     if not isinstance(info, dict) or not str(info.get("loginName") or "").strip():
         raise LoginRequired("需要随州登录：随州未返回有效的当前登录用户信息。")
@@ -293,6 +319,22 @@ def _scope_from_login(info: dict) -> dict:
             "description": "当前随州账号没有可用的供电所/县公司组织信息，拒绝查询或访问。"}
 
 
+def _public_scope(scope: dict) -> dict:
+    """给模型看的数据范围摘要：不含登录名、姓名、角色、内部字段名。"""
+    mode = str((scope or {}).get("mode") or "none")
+    if mode == "all":
+        return {"mode": "all", "description": "管理员：全部数据"}
+    if mode == "station":
+        return {"mode": "station",
+                "powerCompanyId": scope.get("powerCompanyId"),
+                "description": "仅本供电所范围"}
+    if mode == "county":
+        return {"mode": "county",
+                "powerSupplyCompanyId": scope.get("powerSupplyCompanyId"),
+                "description": "仅本县公司范围"}
+    return {"mode": "none", "description": "未识别到可用的组织范围"}
+
+
 def _scope_for_metric(auth_header: str, table: dict) -> tuple[dict, list[tuple[str, Any]]]:
     """要求随州登录态；按本人范围过滤；表无对应组织字段 / 无组织信息 → 拒绝（不回落全量）。"""
     info = require_login(auth_header)
@@ -301,18 +343,18 @@ def _scope_for_metric(auth_header: str, table: dict) -> tuple[dict, list[tuple[s
     if mode == "all":
         return scope, []
     if mode == "none":
-        raise QueryError("当前随州账号没有可用的供电所/县公司组织信息，无法确定数据范围，拒绝查询（不回落到全量）。")
+        raise QueryError("当前随州账号没有可用的供电所/县公司组织信息，无法确定数据范围，已拒绝查询（不会返回全量数据）。")
     org = table.get("org_fields") if isinstance(table.get("org_fields"), dict) else {}
     if mode == "station":
         field = str(org.get("station") or "")
         if not field:
-            raise QueryError("当前用户的供电所数据范围无法应用到该指标数据表（缺少供电所组织字段），拒绝查询（不回落到全量）。")
+            raise QueryError("该指标不能按你的供电所数据范围查询（缺少可按供电所过滤的信息），已拒绝，不返回数据。")
         scope = {**scope, "description": "按供电所范围过滤：%s=%s" % (field, scope["powerCompanyId"])}
         return scope, [(field, scope["powerCompanyId"])]
     if mode == "county":
         field = str(org.get("county") or "")
         if not field:
-            raise QueryError("当前用户的县公司数据范围无法应用到该指标数据表（缺少县公司组织字段），拒绝查询（不回落到全量）。")
+            raise QueryError("该指标不能按你的县公司数据范围查询（缺少可按县公司过滤的信息），已拒绝，不返回数据。")
         scope = {**scope, "description": "按县公司范围过滤：%s=%s" % (field, scope["powerSupplyCompanyId"])}
         return scope, [(field, scope["powerSupplyCompanyId"])]
     raise QueryError("无法识别当前用户的数据范围，拒绝查询。")
@@ -533,7 +575,7 @@ def _period_clause(time_field: str, period: str | None) -> tuple[str, list[Any],
     year = int(m.group(1))
     month = int(m.group(2)) if m.group(2) else None
     if not _IDENT_RE.match(time_field):
-        raise QueryError("指标时间字段名不合法：%s" % time_field)
+        raise QueryError("该指标的定义暂不可用，请联系管理员。")
     if time_field == "year":
         if month is not None:
             raise QueryError("该指标按年度统计，period 只支持 YYYY")
@@ -555,22 +597,21 @@ def _build_metric_query(metric: dict, dims: list[str], period: str | None,
     formula = str(metric.get("formula") or "").strip()
     fm = _FORMULA_RE.match(formula)
     if not fm:
-        raise QueryError("指标 %s 的公式契约不受支持（仅 count/sum/avg/min/max(字段)）：%s"
-                         % (code, formula))
+        raise QueryError("该指标的定义暂不可用，请联系管理员。")
     func, column = fm.group(1).upper(), fm.group(2)
     table_name = str(metric.get("table") or "")
     table = get_table(table_name)
     if not table:
-        raise QueryError("指标 %s 引用的数据表未在数据包定义：%s" % (code, table_name))
+        raise QueryError("该指标暂不可用，请联系管理员。")
     if not _IDENT_RE.match(table_name):
-        raise QueryError("数据表名不合法：%s" % table_name)
+        raise QueryError("该指标暂不可用，请联系管理员。")
     conn_key = str(table.get("connection") or "")
     conn_cfg = get_connection(conn_key) or {}
     database = str(table.get("schema") or conn_cfg.get("database") or "").strip()
     if not _IDENT_RE.match(database):
-        raise QueryError("数据包缺少合法的库名：%s" % table_name)
+        raise QueryError("该指标暂不可用，请联系管理员。")
     if not _IDENT_RE.match(column):
-        raise QueryError("指标公式字段名不合法：%s" % column)
+        raise QueryError("该指标暂不可用，请联系管理员。")
 
     allowed_dims = [str(d) for d in (metric.get("dimensions") or [])]
     chosen: list[str] = []
@@ -582,7 +623,7 @@ def _build_metric_query(metric: dict, dims: list[str], period: str | None,
             raise QueryError("维度不在该指标定义内：%s（可用：%s）"
                              % (d, ", ".join(allowed_dims) or "无"))
         if not _IDENT_RE.match(d):
-            raise QueryError("维度名不合法：%s" % d)
+            raise QueryError("维度名不合法：%s（可用维度：%s）" % (d, ", ".join(allowed_dims) or "无"))
         if d not in chosen:
             chosen.append(d)
 
@@ -590,19 +631,19 @@ def _build_metric_query(metric: dict, dims: list[str], period: str | None,
     params: list[Any] = []
     for f in metric.get("filters") or []:
         if not isinstance(f, dict):
-            raise QueryError("指标过滤条件格式不合法：%s" % code)
+            raise QueryError("该指标的定义暂不可用，请联系管理员。")
         field = str(f.get("field") or "")
         op_key = str(f.get("op") or "=").strip().lower()
         op = _OPS.get(op_key)
         if not op:
-            raise QueryError("指标过滤操作符不受支持：%s" % op_key)
+            raise QueryError("该指标的定义暂不可用，请联系管理员。")
         if not _IDENT_RE.match(field):
-            raise QueryError("指标过滤字段名不合法：%s" % field)
+            raise QueryError("该指标的定义暂不可用，请联系管理员。")
         value = f.get("value")
         if op == "IN":
             vals = value if isinstance(value, (list, tuple)) else [value]
             if not vals:
-                raise QueryError("指标过滤 IN 条件为空：%s" % field)
+                raise QueryError("该指标的定义暂不可用，请联系管理员。")
             where.append("`%s` IN (%s)" % (field, ", ".join(["%s"] * len(vals))))
             params.extend(vals)
         else:
@@ -619,9 +660,9 @@ def _build_metric_query(metric: dict, dims: list[str], period: str | None,
     for field, value in scope_filters:
         field = str(field or "")
         if not _IDENT_RE.match(field):
-            raise QueryError("数据范围字段名不合法：%s" % field)
+            raise QueryError("该指标暂时不能按你的数据范围查询，已拒绝，不返回数据。")
         if field not in set(str(x) for x in org_fields.values()):
-            raise QueryError("数据范围字段不在该表定义内：%s" % field)
+            raise QueryError("该指标暂时不能按你的数据范围查询，已拒绝，不返回数据。")
         where.append("`%s` = %%s" % field)
         params.append(value)
 
@@ -647,11 +688,11 @@ def run_metric_query(metric_code: str, period: str | None = None,
                      auth_header: str = "") -> dict:
     metric = get_metric(metric_code)
     if not metric:
-        raise QueryError("数据包未定义指标：%s（首批可用：wo_count、wo_budget_total、"
-                         "budget_amount_total、ai_wo_count）" % metric_code)
+        codes = "、".join(str(m.get("code") or "") for m in _items("metrics"))
+        raise QueryError("不支持的指标：%s。可用指标：%s" % (metric_code, codes or "无"))
     table_preview = get_table(str(metric.get("table") or ""))
     if not table_preview:
-        raise QueryError("指标 %s 引用的数据表未在数据包定义" % metric_code)
+        raise QueryError("该指标暂不可用，请联系管理员。")
     scope, scope_filters = _scope_for_metric(auth_header, table_preview)
     sql, params, info, table = _build_metric_query(metric, dims or [], period, scope_filters)
     rows = _mysql_query(str(table.get("connection") or ""), sql, tuple(params))
@@ -670,262 +711,1368 @@ def run_metric_query(metric_code: str, period: str | None = None,
         except DataError:
             latest = None
 
-    sysinfo = _system()
     result = {
-        "system": sysinfo,
         "metric": str(metric.get("code") or ""),
         "metric_name": str(metric.get("name") or ""),
         "period": (str(period).strip() if period not in (None, "") else None),
         "unit": str(metric.get("unit") or ""),
-        "data_cutoff": datetime.now(TZ).isoformat(timespec="seconds"),
-        "data_latest": latest,
-        "data_time_field": time_field,
-        "data_scope": scope,
         "definition": str(metric.get("definition") or ""),
-        "table": info["table"],
-        "time_range": info["time_range"],
         "dimensions": info["dimensions"],
         "rows": value_rows,
         "row_count": len(value_rows),
+        "source": SOURCE,
+        "data_scope": _public_scope(scope),
+        "data_cutoff": datetime.now(TZ).isoformat(timespec="seconds"),
+        "data_latest": latest,
     }
     if not info["dimensions"]:
         result["value"] = value_rows[0].get("value") if value_rows else None
     return result
 
 
+# ── 业务摘要、身份范围与只读辅助 ─────────────────────────────────────────
+
+def _iso_now() -> str:
+    return datetime.now(TZ).isoformat(timespec="seconds")
+
+
+def _num(v) -> float | None:
+    if v is None or v == "":
+        return None
+    try:
+        return round(float(v), 2)
+    except (TypeError, ValueError):
+        return None
+
+
+def _fmt_num(v) -> str:
+    if v is None:
+        return ""
+    try:
+        s = ("%.4f" % float(v)).rstrip("0").rstrip(".")
+        return s or "0"
+    except (TypeError, ValueError):
+        return str(v)
+
+
+def _latest_ts(values) -> str | None:
+    out: list[str] = []
+    for v in values:
+        if v is None:
+            continue
+        if isinstance(v, (datetime, date, Decimal)):
+            v = _json_value(v)
+        s = str(v).strip()
+        if s:
+            out.append(s)
+    return max(out) if out else None
+
+
+def _work_status_text(value) -> str | None:
+    v = _as_int(value)
+    if v is None:
+        return None
+    if v == -1:
+        return "历史状态（-1）"
+    return WORK_STATUS_TEXT.get(v, "未知状态（%s）" % v)
+
+
+def _task_status_text(value) -> str | None:
+    v = _as_int(value)
+    if v is None:
+        return None
+    return TASK_STATUS_TEXT.get(v, "未知状态（%s）" % v)
+
+
+def _attach_meta(result: dict, scope: dict, data_latest: str | None = None,
+                 source: str = SOURCE) -> dict:
+    result["source"] = source
+    result["data_scope"] = _public_scope(scope)
+    result["data_cutoff"] = _iso_now()
+    result["data_latest"] = data_latest
+    return result
+
+
+def _tool_message(exc: BaseException) -> str:
+    if isinstance(exc, (LoginRequired, ApiError, QueryError)):
+        return _safe_message(str(exc)) or "处理失败，请稍后重试。"
+    if isinstance(exc, DataError):
+        return "暂时无法读取随州业务数据，请稍后重试（本次未改数据）。"
+    return "处理失败，请稍后重试（本次未改数据）。"
+
+
+def _api_permission_denied(exc: BaseException) -> bool:
+    msg = str(exc or "")
+    return "无权限" in msg or "无权访问" in msg
+
+
+def _my_todo_raw(auth_header: str, body: dict) -> tuple[list[dict], int | None]:
+    payload = _suizhou_call("workorder.myTodo", auth_header=auth_header, body=body, timeout_s=50)
+    data = payload.get("data") if isinstance(payload.get("data"), dict) else {}
+    items = data.get("list") if isinstance(data.get("list"), list) else []
+    total = _as_int(data.get("total"))
+    return [x for x in items if isinstance(x, dict)], total
+
+
+def _org_items(info: dict) -> list[dict]:
+    """本范围内的供电所/县公司（只读目录）。station 用户只看到本所，county 用户看到本县及下辖所。"""
+    scope = _scope_from_login(info)
+    mode = scope["mode"]
+    if mode == "none":
+        raise QueryError("当前随州账号没有可用的供电所/县公司组织信息，无法确定数据范围，已拒绝操作（不会返回全量数据）。")
+    stations_raw = _mysql_query(
+        "db_dlj",
+        "SELECT c.id, c.name, c.parent_id, s.name AS county_name "
+        "FROM dlj_data.t_power_company c "
+        "LEFT JOIN dlj_data.t_power_supply_company s ON s.id = c.parent_id "
+        "WHERE c.deleted_flag = 0 ORDER BY c.id")
+    counties_raw = _mysql_query(
+        "db_dlj",
+        "SELECT id, name FROM dlj_data.t_power_supply_company WHERE deleted_flag = 0 ORDER BY id")
+    stations: list[dict] = []
+    for r in stations_raw:
+        sid = _as_int(r.get("id"))
+        if sid is None:
+            continue
+        stations.append({
+            "type": "station", "id": sid, "name": str(r.get("name") or ""),
+            "countyId": _as_int(r.get("parent_id")),
+            "countyName": str(r.get("county_name") or "") or None,
+        })
+    counties = [{"type": "county", "id": _as_int(r.get("id")), "name": str(r.get("name") or "")}
+                for r in counties_raw if _as_int(r.get("id")) is not None]
+    if mode == "all":
+        return stations + counties
+    if mode == "station":
+        own = [x for x in stations if x["id"] == scope.get("powerCompanyId")]
+        if not own:
+            raise QueryError("当前账号的供电所信息不在供电所目录中，无法确认数据范围，已拒绝操作。")
+        return own
+    if mode == "county":
+        cid = scope.get("powerSupplyCompanyId")
+        own_stations = [x for x in stations if x.get("countyId") == cid]
+        own_county = [x for x in counties if x["id"] == cid]
+        if not own_stations and not own_county:
+            raise QueryError("当前账号的县公司信息不在业务目录中，无法确认数据范围，已拒绝操作。")
+        return own_county + own_stations
+    raise QueryError("无法识别当前用户的数据范围，拒绝操作。")
+
+
+def _pick_one(items: list[dict], name: str, label: str) -> dict:
+    q = str(name or "").strip().casefold()
+    if not q:
+        raise QueryError("%s不能为空。请提供名称，或先用 station_lookup 查询。" % label)
+    exact = [x for x in items if x["name"].casefold() == q]
+    matches = exact or [x for x in items if q in x["name"].casefold()]
+    if not matches:
+        raise QueryError("没有找到你数据范围内的%s：%s。可先用 station_lookup 查询本范围内的名称，再重试。" % (label, name))
+    if len(matches) > 1:
+        shown = "、".join("%s（%s）" % (x["name"], "县公司" if x["type"] == "county" else "供电所")
+                          for x in matches[:5])
+        raise QueryError("“%s”匹配到多个%s：%s。请写全名后重试。" % (name, label, shown))
+    return matches[0]
+
+
+def _resolve_company(info: dict, name: str) -> dict:
+    return _pick_one(_org_items(info), name, "供电所或县公司")
+
+
+def _resolve_asset(info: dict, name: str, kind: str, restrict_station_ids: set[int] | None = None) -> int:
+    """在本人范围内按名称解析台区/线路；只返回 id。"""
+    label = "台区" if kind == "area" else "线路"
+    table = "t_power_area" if kind == "area" else "t_power_line"
+    col = "area_name" if kind == "area" else "line_name"
+    stations = [x for x in _org_items(info) if x["type"] == "station"]
+    allowed = {int(x["id"]) for x in stations}
+    if restrict_station_ids is not None:
+        allowed &= {int(x) for x in restrict_station_ids}
+    if not allowed:
+        raise QueryError("当前账号没有可用的供电所范围，无法按%s过滤。请去掉该条件后重试。" % label)
+    ids = sorted(allowed)
+    ph = ",".join(["%s"] * len(ids))
+    station_name = {int(x["id"]): x["name"] for x in stations}
+    base_sql = ("SELECT id, %s AS name, power_id FROM dlj_data.%s "
+                "WHERE deleted_flag = 0 AND power_id IN (%s) " % (col, table, ph))
+    q = str(name or "").strip()
+    if not q:
+        raise QueryError("%s不能为空。请提供%s名称，或去掉该条件。" % (label, label))
+    exact = _mysql_query("db_dlj", base_sql + "AND %s = %%s ORDER BY id LIMIT 2" % col, tuple(ids + [q]))
+    rows = exact
+    if not rows:
+        rows = _mysql_query("db_dlj", base_sql + "AND LOCATE(%%s, %s) > 0 ORDER BY id LIMIT 20" % col,
+                            tuple(ids + [q]))
+    if not rows:
+        raise QueryError("没有找到你数据范围内的%s：%s。可先用 station_lookup 确认供电所，或去掉该条件后重试。" % (label, name))
+    if len(rows) > 1:
+        shown = "、".join("%s（%s）" % (r.get("name"), station_name.get(_as_int(r.get("power_id")), "供电所"))
+                          for r in rows[:5])
+        raise QueryError("“%s”匹配到多个%s：%s。请补充供电所条件，或写全名后重试。" % (name, label, shown))
+    return _as_int(rows[0].get("id")) or 0
+
+
+def _resolve_loss_station(info: dict, name: str) -> dict:
+    stations = [x for x in _org_items(info) if x["type"] == "station"]
+    return _pick_one(stations, name, "供电所")
+
+
+def _base_workorder(vo: dict) -> dict:
+    status = _as_int(vo.get("workStatus"))
+    ptype = _as_int(vo.get("projectType"))
+    return {
+        "id": _as_int(vo.get("id")),
+        "workCode": vo.get("workCode") or None,
+        "workName": vo.get("workName") or None,
+        "status": status,
+        "statusText": _work_status_text(status),
+        "company": vo.get("powerCompanyName") or None,
+        "county": vo.get("supplyCompanyName") or None,
+        "area": vo.get("areaName") or vo.get("powerAreaName") or None,
+        "line": vo.get("powerLineName") or None,
+        "projectType": ptype,
+        "projectTypeText": PROJECT_TYPE_TEXT.get(ptype) if ptype is not None else None,
+        "budgetTotal": _num(vo.get("budgetTotal")),
+        "currentNode": vo.get("currentNodeName") or None,
+        "applicantName": vo.get("applicantName") or None,
+        "createTime": _json_value(vo.get("createTime")),
+        "updateTime": _json_value(vo.get("updateTime")),
+        "source": SOURCE,
+    }
+
+
+def _detail_workorder(vo: dict) -> dict:
+    out = _base_workorder(vo)
+    flow_status = _as_int(vo.get("flowStatus"))
+    out.update({
+        "budgetEngineering": _num(vo.get("budgetEngineering")),
+        "budgetMaterial": _num(vo.get("budgetMaterial")),
+        "planStartTime": _json_value(vo.get("planStartTime")),
+        "planEndTime": _json_value(vo.get("planEndTime")),
+        "actualStartTime": _json_value(vo.get("actualStartTime")),
+        "actualEndTime": _json_value(vo.get("actualEndTime")),
+        "flowState": FLOW_STATUS_TEXT.get(flow_status) if flow_status is not None else None,
+        "publishedAt": _json_value(vo.get("publishTime")),
+    })
+    return out
+
+
+def _approval_item(vo: dict) -> dict:
+    task_id = _as_int(vo.get("currentTaskId"))
+    task_status = _as_int(vo.get("currentTaskStatus"))
+    return {
+        "workOrderId": _as_int(vo.get("id")),
+        "workCode": vo.get("workCode") or None,
+        "workName": vo.get("workName") or None,
+        "status": _as_int(vo.get("workStatus")),
+        "statusText": _work_status_text(vo.get("workStatus")),
+        "company": vo.get("powerCompanyName") or None,
+        "county": vo.get("supplyCompanyName") or None,
+        "area": vo.get("areaName") or vo.get("powerAreaName") or None,
+        "applicantName": vo.get("applicantName") or None,
+        "taskId": task_id,
+        "taskStatus": task_status,
+        "taskStatusText": _task_status_text(task_status),
+        "currentNode": vo.get("currentNodeName") or None,
+        "budgetTotal": _num(vo.get("budgetTotal")),
+        "updatedAt": _json_value(vo.get("updateTime")),
+        "source": SOURCE,
+    }
+
+
+def _history_item(task: dict) -> dict:
+    status = _as_int(task.get("taskStatus"))
+    result = _as_int(task.get("result"))
+    result_text = task.get("resultName") or (("通过" if result == 0 else "驳回") if result in (0, 1) else None)
+    return {
+        "taskId": _as_int(task.get("id")),
+        "nodeName": task.get("nodeName") or None,
+        "taskStatus": status,
+        "taskStatusText": task.get("taskStatusName") or _task_status_text(status),
+        "result": result,
+        "resultText": result_text,
+        "opinion": task.get("opinion") or None,
+        "operatorName": task.get("operatorName") or None,
+        "approvalRound": _as_int(task.get("approvalRound")),
+        "time": _json_value(task.get("createTime")),
+        "source": SOURCE,
+    }
+
+
+def _acceptance_item(rec: dict) -> dict:
+    result = _as_int(rec.get("result"))
+    return {
+        "recordId": _as_int(rec.get("id")),
+        "nodeName": rec.get("nodeName") or None,
+        "result": result,
+        "resultText": rec.get("resultName") or (("通过" if result == 0 else "不通过") if result in (0, 1) else None),
+        "opinion": rec.get("opinion") or None,
+        "operatorName": rec.get("operatorName") or None,
+        "approvalRound": _as_int(rec.get("approvalRound")),
+        "operatedAt": _json_value(rec.get("operateTime")),
+        "source": SOURCE,
+    }
+
+
+def _get_workorder_for_user(auth_header: str, info: dict, order_id: int) -> dict:
+    try:
+        body = _suizhou_call("workorder.get", {"id": int(order_id)}, auth_header)
+    except ApiError as exc:
+        msg = str(exc)
+        if "工单不存在" in msg or "不存在" in msg:
+            raise ApiError("没有找到工单 %s。请确认工单 id，或用 workorder_search 按名称/单位查找。未返回内容。" % order_id) from None
+        raise
+    data = body.get("data")
+    if not isinstance(data, dict):
+        raise ApiError("没有找到工单 %s。请确认工单 id，或用 workorder_search 按名称/单位查找。" % order_id)
+    allowed, reason = _workorder_scope_decision(info, data)
+    if not allowed:
+        raise QueryError(reason)
+    return data
+
+
+def _history_for_order(auth_header: str, order_id: int) -> list[dict]:
+    body = _suizhou_call("workorder.flowHistory", auth_header=auth_header,
+                         path_params={"orderId": int(order_id)})
+    data = body.get("data")
+    return [x for x in data if isinstance(x, dict)] if isinstance(data, list) else []
+
+
+def _acceptance_for_order(auth_header: str, order_id: int) -> list[dict]:
+    body = _suizhou_call("workorder.acceptanceList", auth_header=auth_header,
+                         path_params={"orderId": int(order_id)})
+    data = body.get("data")
+    return [x for x in data if isinstance(x, dict)] if isinstance(data, list) else []
+
+
+def _latest_of_history(*groups) -> str | None:
+    vals: list[Any] = []
+    for g in groups:
+        if not isinstance(g, list):
+            continue
+        for x in g:
+            if isinstance(x, dict):
+                vals.extend([x.get("createTime"), x.get("operateTime"), x.get("updateTime")])
+    return _latest_ts(vals)
+
+
 # ── MCP 服务、工具、资源 ─────────────────────────────────────────────────
 
 WORKORDER_GET_DESC = (
-    "按工单 id 查询随州业务系统工单现状（POST /api/power/workOrder/get，只读）。"
-    "返回工单号、名称、状态 workStatus、供电所、预算等。"
-    "必须携带当前用户有效的随州登录态（Authorization: Bearer <token> 原样转发）；"
-    "无 token / 随州登录失效应明确返回“需要随州登录”，不返回任何数据。"
-    "管理员可查全部；非管理员按 loginInfo 的供电所/县公司范围校验，工单不在本人范围、缺少组织信息或无法确认时拒绝。")
+    "按工单 id 查询一张工单的业务摘要（编号、名称、状态+中文、供电所/县公司、台区/线路、项目类型、预算、当前节点、时间等）。"
+    "默认只返回摘要，不返回附件、图片、长列表或内部字段。"
+    "需要流程记录时传 include=['history']，需要验收记录时传 include=['acceptance']。"
+    "流程历史/验收记录在随州按设备归属有限制、当前账号读不到时，结果会标注不可用，摘要仍返回。"
+    "只知道名称/单位而不知道 id 时先用 workorder_search；查“待我审批”用 my_approvals；要审批用 workorder_audit。只读，不改变数据。"
+)
 UPDATE_STATUS_DESC = (
-    "修改随州业务系统工单状态（POST /api/power/workOrder/updateStatus，仅改 work_status，query 参数 id/workStatus）。"
-    "写操作：平台上必须在本人确认后调用，必须携带当前用户的随州登录态 Authorization: Bearer <token>；"
-    "无 token / 登录失效直接拒绝，本服务不使用管理员代操。"
-    "调用写接口前会先只读读取该工单并按当前用户范围校验（管理员全部；非管理员本供电所/本县公司），"
-    "不在范围或缺少组织信息时拒绝，不调用写接口。"
-    "状态枚举：0 草稿、1 提交审核、2 审核中、3 审核通过待施工、4 已驳回、5 已取消、6 施工中、"
-    "7 施工完成待验收、9 已修改待重新提交、10 验收完成（没有“已处理”；7 会生成验收任务）。"
-    "不要用 /api/power/workOrder/update（全量更新，会清空成本明细）。")
+    "登记施工进度：本工具只用于登记施工进度，目标状态只接受 6（施工中）或 7（施工完成待验收），"
+    "且只允许 3→6、6→7。"
+    "不能把目标改成 3 或 10，不能回退或跳过；同状态会返回“未变更”的说明，不重复写；其他状态一律拒绝。"
+    "把工单改成验收完成(10) 不是本工具能做的：验收由独立的验收接口/验收角色办理，助手第一版不开放验收写；"
+    "如用户要求改 10，要明确说明这些，不要调用本工具尝试。"
+    "写操作，必须由平台让本人确认后才可调用；不改变预算和明细，也不替代审批或验收。"
+)
 DASHBOARD_DESC = (
-    "查询随州预算执行年度看板（GET /api/power/budgetExecution/dashboard，只读）。"
-    "必须携带当前用户有效的随州登录态（Authorization: Bearer <token>）；无 token / 登录失效返回“需要随州登录”，不返回数据。"
-    "可按 year、countyCompanyId（县/市供电公司 id）、powerStationId（供电所 id）过滤；"
-    "数据范围由随州接口按当前用户账号权限强制过滤（管理员全量；县公司/供电所按本人范围），传入本人范围外的机构参数会被拒绝。")
+    "查询随州年度预算执行看板：可按县公司/供电所查询预算汇总与执行明细（看板返回 children 明细），已按当前用户范围过滤。"
+    "可按 year、countyCompanyId（县公司 id）、powerStationId（供电所 id）缩小范围；只看汇总时不要传机构参数。"
+    "机构 id 可先用 station_lookup 查。机构和数据范围由随州业务系统按当前登录账号强制校验，范围外会被拒绝。只读。"
+)
 QUERY_METRIC_DESC = (
-    "按随州 MCP 数据包中预定义的指标口径只读查询业务库（MySQL dlj_data/ai_data，只读事务），"
-    "不接受任意 SQL。首批指标：wo_count（工单数，单位 个）、wo_budget_total（工单预算合计，元）、"
-    "budget_amount_total（预算金额合计，元）、ai_wo_count（AI 工单数，个）。"
-    "period 可选（'YYYY' 或 'YYYY-MM'；按年度统计的指标只支持 YYYY，不传则不限时间）；"
-    "dims 可选，必须是该指标数据包定义内的维度。返回 system、metric、period、unit、data_cutoff、data_scope 及数值/分组行。"
-    "必须携带当前用户有效的随州登录态（Authorization: Bearer <token>）；管理员全量；"
-    "非管理员按 loginInfo 的供电所/县公司范围过滤，指标表没有对应组织字段或本人无组织信息时直接拒绝（不回落到全量）。")
+    "查询随州业务系统预定义的统计指标。只接受预定义指标和维度，不接受任意查询或任意筛选。"
+    "可用指标：wo_count（工单数）、wo_budget_total（工单预算合计，元）、budget_amount_total（预算金额合计，元）、"
+    "ai_wo_count（AI 口径工单数）、pending_acceptance_count（待验收工单数）、accepted_count（验收完成工单数）、"
+    "rejected_count（已驳回工单数）、budget_allocation_total（县公司预算配置合计，元）。"
+    "可按该指标允许的维度（如供电所、县公司）分组查询；period 可用 YYYY 或 YYYY-MM（按年度统计的指标只用 YYYY）；"
+    "dims 必须是该指标定义的维度，详见指标目录资源 suizhou://metrics。"
+    "数据范围按本人权限限制；如果该指标无法按你的组织范围过滤，会明确拒绝，不返回全量数据。只读。"
+)
+SEARCH_DESC = (
+    "按名称关键词、状态 status（可多选）、项目类型、供电所或县公司、台区、线路、发布年份 publishYear 或创建时间查找工单，"
+    "返回分页摘要（默认 10 条，最多 20 条）及 total、hasMore。"
+    "可按状态 status 多选；查待验收用 status=['7']。发布年份用 publishYear 筛选（年份口径按创建时间，待业务确认）。"
+    "供电所/台区/线路用业务名称，只会在本人数据范围内解析；名称不唯一时会要求写全名。"
+    "不知道工单 id 时用本工具；已知 id 用 workorder_get；找“待我审批”用 my_approvals。"
+    "名称关键词只匹配工单名称，不按工单编号搜索。不传任何筛选条件时默认查当前年份的第一页。只读。"
+)
+GET_DESC = WORKORDER_GET_DESC
+APPROVALS_DESC = (
+    "查看当前登录人名下的待审批工单（我的待办）。只返回本人节点角色匹配、申请人在本人部门子树内、"
+    "且尚未分配给具体办理人的当前审批任务；不含已分配给具体人的任务，不按日期筛选，也不是全局待审批列表。"
+    "需要审批通过/驳回时，先用本工具取得 workOrderId 和 taskId，再用 workorder_audit（必须本人确认，一次一条）。"
+    "可用 workOrderId、workName、taskStatus（0=待处理，1=处理中）过滤；分页默认 10、最多 20。只读。"
+)
+FLOW_DESC = (
+    "查看一张工单的完整流程历史：各审批轮次的节点、任务状态、审批结果、意见、办理人和时间。"
+    "用于判断当前节点、是否已审批/驳回，或回答“这张工单走到哪了”。"
+    "查本人待审批用 my_approvals；审批用 workorder_audit。只读，不改变数据。"
+)
+STATION_DESC = (
+    "按名称查询当前用户数据范围内的供电所和县公司，返回名称、id 及所属县公司。"
+    "用于把“两水供电所/曾都区供电公司”等业务名称解析为 id，或列出本范围内可选的单位。"
+    "管理员可查全部；其他人只查本人供电所，或本县公司及下辖供电所；范围外单位不会出现。只读。"
+)
+LINE_LOSS_DESC = (
+    "按供电所名称查询线损率（单位：百分比）。不传 month 时查年度线损率；传 month（1–12）时查该年该月的当月线损率。"
+    "year 不传时取该供电所最近有数据的年份；传 month 但 year 不传时，取最近有月度数据的年份。"
+    "只查本人供电所，或本人县公司下辖供电所的范围；数据来源为中台推送的供电所汇总，返回数据截止/最近更新时间和数据范围。"
+    "查不到、该月未发布或供电所不在范围内时，会如实说明，不编造数值。只读。"
+)
+AUDIT_DESC = (
+    "对一张工单的一条当前待审批任务执行“通过”或“驳回”。一次一条，不批量、不代他人、不自动重试。"
+    "调用前请先用 my_approvals 找本人在办的 workOrderId 和 taskId；可用 workorder_get 核对工单当前节点，"
+    "用 workorder_flow 查流程历史（受设备归属限制时可能读不到）。"
+    "只处理当前节点、当前轮次、待处理或处理中的任务；验收节点不走本工具。"
+    "通过、驳回都必须填写审批意见（必填，最多 500 字）；用户未给出审批意见时，先向用户确认，不替用户编造；驳回必须说明原因。"
+    "nextAssigneeId 和 nextAssigneeName 仅在明确要把下一节点交给某人时同时提供；不传则下一节点仍为待领取。"
+    "没有“能不能批”的预校验接口；当前只能按已读信息做条件判断，最终以提交审批时随州业务系统的校验结果为准。"
+    "提交后工具会读回任务/工单状态并返回 readbackOk；回读异常不自动重试。"
+    "写操作，必须由平台让本人确认后才可调用；管理员也不能代替他人审批。"
+)
+AUDIT_TITLE = "审批工单"
+UPDATE_TITLE = "登记施工进度"
 
 TOOL_SUMMARY = [
-    {"name": "workorder_get", "description": WORKORDER_GET_DESC,
-     "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True,
-     "parameters": {"id": "integer（必填）"}, "requires_user_token": True},
-    {"name": "workorder_update_status", "description": UPDATE_STATUS_DESC,
-     "readOnlyHint": False, "destructiveHint": True, "idempotentHint": False,
-     "parameters": {"id": "integer（必填）", "workStatus": "integer（必填，0/1/2/3/4/5/6/7/9/10）"},
-     "requires_user_token": True},
-    {"name": "budget_execution_dashboard", "description": DASHBOARD_DESC,
-     "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True,
-     "parameters": {"year": "integer（可选）", "countyCompanyId": "integer（可选）",
-                    "powerStationId": "integer（可选）"}, "requires_user_token": True},
-    {"name": "query_metric", "description": QUERY_METRIC_DESC,
-     "readOnlyHint": True, "destructiveHint": False, "idempotentHint": True,
-     "parameters": {"metric": "string（必填）", "period": "string（可选）",
-                    "dims": "string[]（可选）"}, "requires_user_token": True},
+    {"name": "workorder_get", "title": "工单详情", "description": GET_DESC,
+     "read_only": True, "destructive": False, "requires_user_login": True,
+     "parameters": [{"name": "id", "required": True, "type": "integer"},
+                    {"name": "include", "required": False, "type": "array",
+                     "enum": ["history", "acceptance"]}]},
+    {"name": "workorder_search", "title": "查工单", "description": SEARCH_DESC,
+     "read_only": True, "destructive": False, "requires_user_login": True,
+     "parameters": [{"name": "keyword", "type": "string"},
+                    {"name": "status", "type": "integer[]", "enum": [0, 1, 2, 3, 4, 5, 6, 7, 9, 10]},
+                    {"name": "projectType", "type": "integer", "enum": [1, 2]},
+                    {"name": "company", "type": "string"}, {"name": "area", "type": "string"},
+                    {"name": "line", "type": "string"}, {"name": "publishYear", "type": "integer"},
+                    {"name": "createTimeBegin", "type": "string"}, {"name": "createTimeEnd", "type": "string"},
+                    {"name": "page", "type": "integer", "default": 1},
+                    {"name": "pageSize", "type": "integer", "default": 10, "max": 20}]},
+    {"name": "my_approvals", "title": "我的待审批", "description": APPROVALS_DESC,
+     "read_only": True, "destructive": False, "requires_user_login": True,
+     "parameters": [{"name": "workOrderId", "type": "integer"}, {"name": "workName", "type": "string"},
+                    {"name": "taskStatus", "type": "integer", "enum": [0, 1]},
+                    {"name": "page", "type": "integer", "default": 1},
+                    {"name": "pageSize", "type": "integer", "default": 10, "max": 20}]},
+    {"name": "workorder_flow", "title": "工单流程历史", "description": FLOW_DESC,
+     "read_only": True, "destructive": False, "requires_user_login": True,
+     "parameters": [{"name": "orderId", "required": True, "type": "integer"}]},
+    {"name": "station_lookup", "title": "供电所/县公司查询", "description": STATION_DESC,
+     "read_only": True, "destructive": False, "requires_user_login": True,
+     "parameters": [{"name": "query", "type": "string"},
+                    {"name": "kind", "type": "string", "enum": ["station", "county"]}]},
+    {"name": "budget_execution_dashboard", "title": "预算执行看板", "description": DASHBOARD_DESC,
+     "read_only": True, "destructive": False, "requires_user_login": True,
+     "parameters": [{"name": "year", "type": "integer"}, {"name": "countyCompanyId", "type": "integer"},
+                    {"name": "powerStationId", "type": "integer"}]},
+    {"name": "query_metric", "title": "指标查询", "description": QUERY_METRIC_DESC,
+     "read_only": True, "destructive": False, "requires_user_login": True,
+     "parameters": [{"name": "metric", "required": True, "type": "string",
+                     "enum": ["wo_count", "wo_budget_total", "budget_amount_total", "ai_wo_count",
+                              "pending_acceptance_count", "accepted_count", "rejected_count",
+                              "budget_allocation_total"]},
+                    {"name": "period", "type": "string"}, {"name": "dims", "type": "string[]"}]},
+    {"name": "station_line_loss", "title": "供电所线损率", "description": LINE_LOSS_DESC,
+     "read_only": True, "destructive": False, "requires_user_login": True,
+     "parameters": [{"name": "station", "required": True, "type": "string"},
+                    {"name": "year", "type": "integer"}, {"name": "month", "type": "integer", "min": 1, "max": 12}]},
+    {"name": "workorder_audit", "title": AUDIT_TITLE, "description": AUDIT_DESC,
+     "read_only": False, "destructive": True, "requires_user_login": True,
+     "parameters": [{"name": "workOrderId", "required": True, "type": "integer"},
+                    {"name": "taskId", "required": True, "type": "integer"},
+                    {"name": "decision", "required": True, "type": "string", "enum": ["approve", "reject"]},
+                    {"name": "opinion", "required": True, "type": "string"}, {"name": "nextAssigneeId", "type": "integer"},
+                    {"name": "nextAssigneeName", "type": "string"}]},
+    {"name": "workorder_update_status", "title": UPDATE_TITLE, "description": UPDATE_STATUS_DESC,
+     "read_only": False, "destructive": True, "requires_user_login": True,
+     "parameters": [{"name": "id", "required": True, "type": "integer"},
+                    {"name": "workStatus", "required": True, "type": "integer", "enum": [6, 7]}]},
 ]
 
 server = MCPServer(
     name="suizhou-mcp",
-    title="随州供电业务系统 MCP",
-    description="随州后台 REST + 只读业务库（数据包）+ 随州文档的 MCP 适配器（示例）",
+    title="随州供电业务系统",
+    description="随州供电业务系统的业务助手：查工单、待审批、流程、预算、指标与线损，以及经确认的单笔审批和施工进度登记。",
     instructions=(
-        "随州供电业务系统的 MCP 服务（示例）。4 个工具都要求当前用户有效的随州登录态（Authorization: Bearer <用户随州 token>）；"
-        "无 token 或随州登录失效时统一返回“需要随州登录”，不返回任何数据。"
-        "只读工具：workorder_get、budget_execution_dashboard、query_metric；写工具：workorder_update_status"
-        "（必须由平台本人确认后调用；写前先按当前用户范围校验对象）。"
-        "管理员按 loginInfo 的 administrator 标志全量；非管理员按供电所/县公司范围限制，无组织信息或表无对应组织字段时拒绝，不回落全量。"
-        "query_metric 只接受数据包已定义的指标与维度，不接受任意 SQL。"
-        "业务标准见资源 suizhou://docs/33、34、35，数据包摘要见 suizhou://package。"),
-    version="0.1.0",
+        "随州供电业务系统。先用 station_lookup 查单位，用 workorder_search 找工单，已知 id 用 workorder_get，"
+        "查“待我审批”用 my_approvals，查流程用 workorder_flow；汇总/指标用 budget_execution_dashboard 或 query_metric，"
+        "线损用 station_line_loss。所有工具都按当前用户范围返回（管理员全部，其他人本人供电所或县公司；无组织信息拒绝）。"
+        "写操作只有 workorder_audit（单笔通过/驳回）和 workorder_update_status（仅施工进度 3→6、6→7），"
+        "必须由平台让本人确认后才调用；不批量、不代他人、不自动重试。状态字典、指标口径和业务文档见 suizhou:// 资源。"
+    ),
+    version="2.0.0",
 )
 
 
-@server.tool(name="workorder_get", description=WORKORDER_GET_DESC,
-             annotations=ToolAnnotations(readOnlyHint=True))
-def workorder_get(ctx: Context,
-                  id: Annotated[int, Field(description="工单 id（正整数）")]) -> dict:
+def _order_state(order: dict) -> dict:
+    status = _as_int(order.get("workStatus"))
+    flow = _as_int(order.get("flowStatus"))
+    return {"status": status, "statusText": _work_status_text(status),
+            "flowState": FLOW_STATUS_TEXT.get(flow) if flow is not None else None,
+            "currentNode": order.get("currentNodeName") or None}
+
+
+def _task_state(task: dict | None) -> dict | None:
+    if not isinstance(task, dict):
+        return None
+    status = _as_int(task.get("taskStatus"))
+    result = _as_int(task.get("result"))
+    return {"taskStatus": status, "taskStatusText": task.get("taskStatusName") or _task_status_text(status),
+            "result": result,
+            "resultText": task.get("resultName") or (("通过" if result == 0 else "驳回") if result in (0, 1) else None)}
+
+
+def _bad_page(page: int, page_size: int) -> None:
+    if int(page) < 1:
+        raise ToolError("page 必须是大于等于 1 的整数。")
+    if int(page_size) < 1 or int(page_size) > MAX_PAGE_SIZE:
+        raise ToolError("pageSize 必须是 1–%d 之间的整数（默认 %d）。" % (MAX_PAGE_SIZE, DEFAULT_PAGE_SIZE))
+
+
+@server.tool(name="workorder_get", title="工单详情", description=GET_DESC,
+             annotations=ToolAnnotations(title="工单详情", readOnlyHint=True, destructiveHint=False,
+                                         idempotentHint=True, openWorldHint=False))
+def workorder_get(
+        ctx: Context,
+        id: Annotated[int, Field(description="工单 id（正整数）")],
+        include: Annotated[list[Literal["history", "acceptance"]] | None,
+                           Field(description="可选附加内容：history=流程历史，acceptance=验收记录；可多选，默认不返回。")] = None,
+) -> dict:
     try:
         if int(id) <= 0:
-            raise ToolError("工单 id 必须是正整数")
+            raise ToolError("工单 id 必须是正整数。")
         auth = _bearer(ctx)
         info = require_login(auth)
-        body = _suizhou_call("workorder.get", {"id": int(id)}, auth)
-        data = body.get("data")
+        scope = _scope_from_login(info)
+        order = _get_workorder_for_user(auth, info, int(id))
+        result: dict = {"workorder": _detail_workorder(order)}
+        wanted = {str(x) for x in (include or [])}
+        latest_parts: list[Any] = [order.get("updateTime"), order.get("createTime")]
+        if "history" in wanted:
+            try:
+                history = _history_for_order(auth, int(id))
+            except ApiError as exc:
+                if not _api_permission_denied(exc):
+                    raise
+                result["historyUnavailable"] = "当前账号可查看该工单摘要，但随州按设备归属范围未允许读取它的流程记录；未返回流程历史。"
+            else:
+                result["history"] = [_history_item(x) for x in history]
+                latest_parts.extend(x.get("createTime") for x in history)
+        if "acceptance" in wanted:
+            try:
+                acceptance = _acceptance_for_order(auth, int(id))
+            except ApiError as exc:
+                if not _api_permission_denied(exc):
+                    raise
+                result["acceptanceUnavailable"] = "当前账号可查看该工单摘要，但随州按设备归属范围未允许读取它的验收记录；未返回验收记录。"
+            else:
+                result["acceptance"] = [_acceptance_item(x) for x in acceptance]
+                latest_parts.extend(x.get("operateTime") for x in acceptance)
+        _attach_meta(result, scope, _latest_ts(latest_parts))
+        return result
+    except ToolError:
+        raise
+    except (LoginRequired, ApiError, QueryError, DataError) as exc:
+        raise ToolError(_tool_message(exc)) from None
+    except Exception:  # noqa: BLE001
+        raise ToolError("处理失败，请稍后重试（本次未改数据）。") from None
+
+
+@server.tool(name="workorder_search", title="查工单", description=SEARCH_DESC,
+             annotations=ToolAnnotations(title="查工单", readOnlyHint=True, destructiveHint=False,
+                                         idempotentHint=True, openWorldHint=False))
+def workorder_search(
+        ctx: Context,
+        keyword: Annotated[str | None, Field(description="工单名称关键词（不是工单编号）；可选。")] = None,
+        status: Annotated[list[Literal[0, 1, 2, 3, 4, 5, 6, 7, 9, 10]] | None,
+                          Field(description="工单状态，可多选：0=草稿，1=提交审核，2=审核中，3=审核通过待施工，4=已驳回，5=已取消，6=施工中，7=施工完成待验收，9=已修改待重新提交，10=验收完成。")] = None,
+        projectType: Annotated[Literal[1, 2] | None, Field(description="项目类型：1=项目申报，2=缺陷治理；可选。")] = None,
+        company: Annotated[str | None, Field(description="供电所或县公司名称（如“两水供电所”“曾都区供电公司”）；只匹配本人范围内的单位。")] = None,
+        area: Annotated[str | None, Field(description="台区名称（如“黄寨4#公变”）；可选。")] = None,
+        line: Annotated[str | None, Field(description="线路名称（如“10kV蒋75帝明世家线”）；可选。")] = None,
+        publishYear: Annotated[int | None, Field(description="发布年份（按工单创建时间，年份口径待业务确认），例如 2026；可选。")] = None,
+        createTimeBegin: Annotated[str | None, Field(description="创建日期起（YYYY-MM-DD，含当日）；可选。")] = None,
+        createTimeEnd: Annotated[str | None, Field(description="创建日期止（YYYY-MM-DD，含当日）；可选。")] = None,
+        page: Annotated[int, Field(description="页码，默认 1。")] = 1,
+        pageSize: Annotated[int, Field(description="每页条数，默认 10，最多 20。")] = DEFAULT_PAGE_SIZE,
+) -> dict:
+    try:
+        _bad_page(int(page), int(pageSize))
+        auth = _bearer(ctx)
+        info = require_login(auth)
+        scope = _scope_from_login(info)
+        body: dict[str, Any] = {"pageNum": int(page), "pageSize": int(pageSize)}
+        keyword_s = str(keyword or "").strip()
+        if keyword_s:
+            if len(keyword_s) > 200:
+                raise ToolError("keyword 太长（最多 200 个字符）。")
+            body["workName"] = keyword_s
+        statuses = [int(x) for x in (status or [])]
+        if statuses:
+            body["workStatus"] = sorted(set(statuses))
+        if projectType is not None:
+            if int(projectType) not in PROJECT_TYPE_TEXT:
+                raise ToolError("projectType 只能是 1（项目申报）或 2（缺陷治理）。")
+            body["projectType"] = int(projectType)
+        publish_year = int(publishYear) if publishYear is not None else None
+        if publish_year is not None:
+            if publish_year < 1900 or publish_year > 2100:
+                raise ToolError("publishYear 必须是 1900–2100 之间的年份，例如 2026。")
+            body["publishYear"] = publish_year
+        dates: dict[str, str] = {}
+        for key, label in (("createTimeBegin", "createTimeBegin"), ("createTimeEnd", "createTimeEnd")):
+            val = {"createTimeBegin": createTimeBegin, "createTimeEnd": createTimeEnd}[key]
+            s = str(val or "").strip()
+            if s:
+                if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", s):
+                    raise ToolError("%s 格式应为 YYYY-MM-DD，例如 2026-01-31。未查询。" % label)
+                try:
+                    datetime.strptime(s, "%Y-%m-%d")
+                except ValueError:
+                    raise ToolError("%s 不是有效日期：%s。格式应为 YYYY-MM-DD。未查询。" % (label, s)) from None
+                dates[key] = s
+                body[key] = s
+        if "createTimeBegin" in dates and "createTimeEnd" in dates and dates["createTimeBegin"] > dates["createTimeEnd"]:
+            raise ToolError("createTimeBegin 不能晚于 createTimeEnd。未查询。")
+
+        company_s = str(company or "").strip()
+        area_s = str(area or "").strip()
+        line_s = str(line or "").strip()
+        for label, val in (("company", company_s), ("area", area_s), ("line", line_s)):
+            if len(val) > 150:
+                raise ToolError("%s 太长（最多 150 个字符）。" % label)
+        restrict_station_ids: set[int] | None = None
+        if company_s:
+            item = _resolve_company(info, company_s)
+            if item["type"] == "station":
+                body["powerCompanyId"] = int(item["id"])
+                restrict_station_ids = {int(item["id"])}
+            else:
+                body["powerSupplyCompanyId"] = int(item["id"])
+                restrict_station_ids = {int(x["id"]) for x in _org_items(info)
+                                        if x["type"] == "station" and x.get("countyId") == int(item["id"])}
+        if area_s:
+            body["powerAreaId"] = _resolve_asset(info, area_s, "area", restrict_station_ids)
+        if line_s:
+            body["powerLineId"] = _resolve_asset(info, line_s, "line", restrict_station_ids)
+
+        has_filter = any([keyword_s, statuses, projectType is not None, company_s, area_s, line_s,
+                          publish_year is not None, dates])
+        defaulted_year = False
+        if not has_filter:
+            body["publishYear"] = datetime.now(TZ).year
+            defaulted_year = True
+
+        payload = _suizhou_call("workorder.pageQuery", auth_header=auth, body=body)
+        data = payload.get("data") if isinstance(payload.get("data"), dict) else {}
+        raw_items = data.get("list") if isinstance(data.get("list"), list) else []
+        items = [_base_workorder(x) for x in raw_items if isinstance(x, dict)]
+        total = _as_int(data.get("total"))
+        total = total if total is not None else len(items)
+        result: dict[str, Any] = {
+            "items": items,
+            "total": total,
+            "page": int(page),
+            "pageSize": int(pageSize),
+            "hasMore": int(page) * int(pageSize) < total,
+        }
+        if defaulted_year:
+            result["note"] = "未提供筛选条件，默认查询 %d 年的第一页；可用 year、状态、单位等条件缩小或跨年查询。" % body["publishYear"]
+        if not items:
+            result["message"] = "没有符合条件的工单。可以放宽条件后重试。"
+        latest = _latest_ts([x.get("updateTime") for x in raw_items] + [x.get("createTime") for x in raw_items])
+        _attach_meta(result, scope, latest)
+        return result
+    except ToolError:
+        raise
+    except (LoginRequired, ApiError, QueryError, DataError) as exc:
+        raise ToolError(_tool_message(exc)) from None
+    except Exception:  # noqa: BLE001
+        raise ToolError("处理失败，请稍后重试（本次未改数据）。") from None
+
+
+@server.tool(name="my_approvals", title="我的待审批", description=APPROVALS_DESC,
+             annotations=ToolAnnotations(title="我的待审批", readOnlyHint=True, destructiveHint=False,
+                                         idempotentHint=True, openWorldHint=False))
+def my_approvals(
+        ctx: Context,
+        workOrderId: Annotated[int | None, Field(description="按工单 id 过滤；可选。")] = None,
+        workName: Annotated[str | None, Field(description="按工单名称关键词过滤；可选。")] = None,
+        taskStatus: Annotated[Literal[0, 1] | None, Field(description="任务状态：0=待处理，1=处理中；可选。")] = None,
+        page: Annotated[int, Field(description="页码，默认 1。")] = 1,
+        pageSize: Annotated[int, Field(description="每页条数，默认 10，最多 20。")] = DEFAULT_PAGE_SIZE,
+) -> dict:
+    try:
+        _bad_page(int(page), int(pageSize))
+        auth = _bearer(ctx)
+        info = require_login(auth)
+        scope = _scope_from_login(info)
+        body: dict[str, Any] = {"pageNum": int(page), "pageSize": int(pageSize)}
+        if workOrderId is not None:
+            if int(workOrderId) <= 0:
+                raise ToolError("workOrderId 必须是正整数。")
+            body["workOrderId"] = int(workOrderId)
+        name = str(workName or "").strip()
+        if name:
+            if len(name) > 200:
+                raise ToolError("workName 太长（最多 200 个字符）。")
+            body["workName"] = name
+        if taskStatus is not None:
+            body["taskStatus"] = int(taskStatus)
+        raw_items, total = _my_todo_raw(auth, body)
+        items = [_approval_item(x) for x in raw_items]
+        total = total if total is not None else len(items)
+        result: dict[str, Any] = {
+            "items": items,
+            "total": total,
+            "page": int(page),
+            "pageSize": int(pageSize),
+            "hasMore": int(page) * int(pageSize) < total,
+            "note": "只返回本人角色/申请人部门子树内、未分配的当前待办；不含已分配任务；不按日期筛选；不是全局待审批列表。",
+        }
+        if not items:
+            result["message"] = "当前没有符合条件的待审批任务。"
+        latest = _latest_ts([x.get("updateTime") for x in raw_items] + [x.get("createTime") for x in raw_items])
+        _attach_meta(result, scope, latest)
+        return result
+    except ToolError:
+        raise
+    except (LoginRequired, ApiError, QueryError, DataError) as exc:
+        raise ToolError(_tool_message(exc)) from None
+    except Exception:  # noqa: BLE001
+        raise ToolError("处理失败，请稍后重试（本次未改数据）。") from None
+
+
+@server.tool(name="workorder_flow", title="工单流程历史", description=FLOW_DESC,
+             annotations=ToolAnnotations(title="工单流程历史", readOnlyHint=True, destructiveHint=False,
+                                         idempotentHint=True, openWorldHint=False))
+def workorder_flow(
+        ctx: Context,
+        orderId: Annotated[int, Field(description="工单 id（正整数）")],
+) -> dict:
+    try:
+        if int(orderId) <= 0:
+            raise ToolError("orderId 必须是正整数。")
+        auth = _bearer(ctx)
+        info = require_login(auth)
+        scope = _scope_from_login(info)
+        order = _get_workorder_for_user(auth, info, int(orderId))
+        try:
+            history = _history_for_order(auth, int(orderId))
+        except ApiError as exc:
+            if _api_permission_denied(exc):
+                raise ToolError("流程历史读取受限：当前账号可以查看该工单摘要，但随州按设备归属范围未允许读取它的流程记录；未返回流程数据。"
+                                "可核对设备归属或使用范围更宽的账号。") from None
+            raise
+        result: dict[str, Any] = {
+            "workOrderId": int(orderId),
+            "workorder": _base_workorder(order),
+            "items": [_history_item(x) for x in history],
+            "total": len(history),
+        }
+        if not history:
+            result["message"] = "这张工单暂无流程任务记录。"
+        latest_parts: list[Any] = [order.get("updateTime"), order.get("createTime")]
+        latest_parts.extend(x.get("createTime") for x in history)
+        _attach_meta(result, scope, _latest_ts(latest_parts))
+        return result
+    except ToolError:
+        raise
+    except (LoginRequired, ApiError, QueryError, DataError) as exc:
+        raise ToolError(_tool_message(exc)) from None
+    except Exception:  # noqa: BLE001
+        raise ToolError("处理失败，请稍后重试（本次未改数据）。") from None
+
+
+@server.tool(name="station_lookup", title="供电所/县公司查询", description=STATION_DESC,
+             annotations=ToolAnnotations(title="供电所/县公司查询", readOnlyHint=True, destructiveHint=False,
+                                         idempotentHint=True, openWorldHint=False))
+def station_lookup(
+        ctx: Context,
+        query: Annotated[str | None, Field(description="名称关键词（如“两水”“曾都”）；不传时列出本人范围内的全部单位。")] = None,
+        kind: Annotated[Literal["station", "county"] | None, Field(description="只查供电所（station）或只查县公司（county）；可选。")] = None,
+) -> dict:
+    try:
+        auth = _bearer(ctx)
+        info = require_login(auth)
+        scope = _scope_from_login(info)
+        items = _org_items(info)
+        if kind == "station":
+            items = [x for x in items if x["type"] == "station"]
+        elif kind == "county":
+            items = [x for x in items if x["type"] == "county"]
+        q = str(query or "").strip().casefold()
+        if q:
+            items = [x for x in items if q in x["name"].casefold()]
+        out = []
+        for x in items[:100]:
+            y = {"type": "station" if x["type"] == "station" else "county",
+                 "id": x["id"], "name": x["name"], "source": SOURCE}
+            if x["type"] == "station":
+                y["countyId"] = x.get("countyId")
+                y["countyName"] = x.get("countyName")
+            out.append(y)
+        result: dict[str, Any] = {"items": out, "total": len(items), "truncated": len(items) > 100}
+        if not out:
+            result["message"] = "在本人数据范围内没有找到匹配的供电所/县公司。请检查名称或换一个关键词。"
+        _attach_meta(result, scope, None)
+        return result
+    except ToolError:
+        raise
+    except (LoginRequired, ApiError, QueryError, DataError) as exc:
+        raise ToolError(_tool_message(exc)) from None
+    except Exception:  # noqa: BLE001
+        raise ToolError("处理失败，请稍后重试（本次未改数据）。") from None
+
+
+@server.tool(name="budget_execution_dashboard", title="预算执行看板", description=DASHBOARD_DESC,
+             annotations=ToolAnnotations(title="预算执行看板", readOnlyHint=True, destructiveHint=False,
+                                         idempotentHint=True, openWorldHint=False))
+def budget_execution_dashboard(
+        ctx: Context,
+        year: Annotated[int | None, Field(description="年度，如 2026；可选。")] = None,
+        countyCompanyId: Annotated[int | None, Field(description="县公司 id（可先用 station_lookup 查）；可选。")] = None,
+        powerStationId: Annotated[int | None, Field(description="供电所 id（可先用 station_lookup 查）；可选。")] = None,
+) -> dict:
+    try:
+        auth = _bearer(ctx)
+        info = require_login(auth)
+        scope = _scope_from_login(info)
+        params: dict[str, Any] = {}
+        if year is not None:
+            if int(year) < 1900 or int(year) > 2100:
+                raise ToolError("year 必须是 1900–2100 之间的整数，例如 2026。")
+            params["year"] = int(year)
+        for name, val in (("countyCompanyId", countyCompanyId), ("powerStationId", powerStationId)):
+            if val is not None:
+                if int(val) <= 0:
+                    raise ToolError("%s 必须是正整数（可先用 station_lookup 查机构 id）。" % name)
+                params[name] = int(val)
+        payload = _suizhou_call("budgetExecution.dashboard", params, auth)
+        data = payload.get("data")
         if not isinstance(data, dict):
-            raise ToolError("随州未返回该工单信息")
-        allowed, reason = _workorder_scope_decision(info, data)
-        if not allowed:
-            raise ToolError(reason)
-        return {"ok": True, "code": body.get("code"), "message": body.get("msg") or "",
-                "data": data}
-    except (LoginRequired, ApiError, DataError) as exc:
-        raise ToolError(str(exc)) from None
+            raise ApiError("预算看板暂时没有数据。请稍后重试。")
+        children = data.get("children") if isinstance(data.get("children"), list) else []
+        shown = children[:MAX_PAGE_SIZE]
+        result: dict[str, Any] = {
+            "year": data.get("year", year),
+            "summary": data.get("summary"),
+            "children": shown,
+            "childrenTotal": len(children),
+            "hasMore": len(children) > len(shown),
+        }
+        if len(children) > len(shown):
+            result["note"] = "明细较多，只显示前 %d 项；请用县公司/供电所参数缩小范围。" % len(shown)
+        _attach_meta(result, scope, None)
+        return result
+    except ToolError:
+        raise
+    except (LoginRequired, ApiError, QueryError, DataError) as exc:
+        raise ToolError(_tool_message(exc)) from None
+    except Exception:  # noqa: BLE001
+        raise ToolError("处理失败，请稍后重试（本次未改数据）。") from None
 
 
-@server.tool(name="workorder_update_status", description=UPDATE_STATUS_DESC,
-             annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True,
-                                         idempotentHint=False))
+@server.tool(name="query_metric", title="指标查询", description=QUERY_METRIC_DESC,
+             annotations=ToolAnnotations(title="指标查询", readOnlyHint=True, destructiveHint=False,
+                                         idempotentHint=True, openWorldHint=False))
+def query_metric(
+        ctx: Context,
+        metric: Annotated[str, Field(description="指标编码；可用值见枚举。", json_schema_extra={"enum": ["wo_count", "wo_budget_total", "budget_amount_total", "ai_wo_count", "pending_acceptance_count", "accepted_count", "rejected_count", "budget_allocation_total"]})],
+        period: Annotated[str | None, Field(description="统计周期：YYYY 或 YYYY-MM；按年度统计的指标只支持 YYYY；可选。")] = None,
+        dims: Annotated[list[str] | None, Field(description="分组维度（可选，必须是该指标定义的维度，见 suizhou://metrics）。")] = None,
+) -> dict:
+    try:
+        return run_metric_query(str(metric), period=period, dims=dims, auth_header=_bearer(ctx))
+    except ToolError:
+        raise
+    except (LoginRequired, ApiError, QueryError, DataError) as exc:
+        raise ToolError(_tool_message(exc)) from None
+    except Exception:  # noqa: BLE001
+        raise ToolError("处理失败，请稍后重试（本次未改数据）。") from None
+
+
+@server.tool(name="station_line_loss", title="供电所线损率", description=LINE_LOSS_DESC,
+             annotations=ToolAnnotations(title="供电所线损率", readOnlyHint=True, destructiveHint=False,
+                                         idempotentHint=True, openWorldHint=False))
+def station_line_loss(
+        ctx: Context,
+        station: Annotated[str, Field(description="供电所名称（如“两水供电所”）；可用 station_lookup 查。")],
+        year: Annotated[int | None, Field(description="年份，例如 2026；不传时取最近有数据的年份。")] = None,
+        month: Annotated[int | None, Field(description="月份 1–12；传了查当月线损率，不传查年度线损率；可选。")] = None,
+) -> dict:
+    try:
+        name = str(station or "").strip()
+        if not name:
+            raise ToolError("station 不能为空。请提供供电所名称，可先用 station_lookup 查询。")
+        if len(name) > 200:
+            raise ToolError("station 太长（最多 200 个字符）。")
+        if year is not None and (int(year) < 1900 or int(year) > 2100):
+            raise ToolError("year 必须是 1900–2100 之间的整数，例如 2026。")
+        if month is not None and (int(month) < 1 or int(month) > 12):
+            raise ToolError("month 必须是 1–12 之间的整数。")
+        auth = _bearer(ctx)
+        info = require_login(auth)
+        scope = _scope_from_login(info)
+        item = _resolve_loss_station(info, name)
+        sname = item["name"]
+        station_info = {"name": sname, "county": item.get("countyName")}
+        source = "随州中台推送供电所汇总"
+        month_n = int(month) if month is not None else None
+        if month_n is not None:
+            if year is None:
+                rows = _mysql_query(
+                    "db_dlj",
+                    "SELECT MAX(LEFT(stat_month, 4)) AS v FROM dlj_data.t_power_push_station_month_summary "
+                    "WHERE deleted_flag = 0 AND summary_type = 'currentMonth' AND station_name = %s", (sname,))
+                yr = _as_int(rows[0].get("v")) if rows and rows[0].get("v") is not None else None
+                if yr is None:
+                    result: dict[str, Any] = {
+                        "found": False, "station": station_info,
+                        "period": {"year": None, "month": month_n, "type": "month"},
+                        "value": None, "unit": "%", "valueText": None,
+                        "message": "该供电所暂无月度线损数据。请确认供电所名称，或改用年度查询。",
+                    }
+                    _attach_meta(result, scope, None, source=source)
+                    return result
+            else:
+                yr = int(year)
+            mon = "%04d%02d" % (yr, month_n)
+            rows = _mysql_query(
+                "db_dlj",
+                "SELECT stat_month, month_loss_rate, sales_volume, update_time, create_time "
+                "FROM dlj_data.t_power_push_station_month_summary "
+                "WHERE deleted_flag = 0 AND station_name = %s AND stat_month = %s AND summary_type = 'currentMonth' "
+                "ORDER BY update_time DESC, id DESC LIMIT 1", (sname, mon))
+            row = rows[0] if rows else None
+            value = _json_value(row.get("month_loss_rate")) if row else None
+            period = {"year": yr, "month": month_n, "type": "month"}
+            if row is None or value is None:
+                latest_rows = _mysql_query(
+                    "db_dlj",
+                    "SELECT MAX(stat_month) AS v FROM dlj_data.t_power_push_station_month_summary "
+                    "WHERE deleted_flag = 0 AND station_name = %s AND summary_type = 'currentMonth' "
+                    "AND month_loss_rate IS NOT NULL", (sname,))
+                latest_month = (latest_rows[0].get("v") if latest_rows else None) or None
+                msg = "该供电所 %d 年 %d 月的月度线损率尚未发布，暂无数据。" % (yr, month_n)
+                if latest_month:
+                    lm = str(latest_month)
+                    msg += "最近可用月份为 %s 年 %s 月。" % (lm[:4], lm[4:6])
+                result = {"found": False, "station": station_info, "period": period,
+                          "value": None, "unit": "%", "valueText": None, "message": msg}
+                if latest_month:
+                    result["latestAvailableMonth"] = "%s-%s" % (str(latest_month)[:4], str(latest_month)[4:6])
+                _attach_meta(result, scope, None, source=source)
+                return result
+            sales = _json_value(row.get("sales_volume")) if row else None
+            latest = _latest_ts([row.get("update_time") if row else None, row.get("create_time") if row else None])
+            result = {"found": True, "station": station_info, "period": period,
+                      "value": value, "unit": "%", "valueText": "%s%%" % _fmt_num(value),
+                      "salesVolume": sales, "salesVolumeUnit": "kWh" if sales is not None else None}
+            _attach_meta(result, scope, latest, source=source)
+            return result
+        # 年度
+        if year is None:
+            rows = _mysql_query(
+                "db_dlj",
+                "SELECT MAX(stat_year) AS v FROM dlj_data.t_power_push_station_year_summary "
+                "WHERE deleted_flag = 0 AND station_name = %s AND loss_rate IS NOT NULL", (sname,))
+            yr = _as_int(rows[0].get("v")) if rows and rows[0].get("v") is not None else None
+            if yr is None:
+                result = {"found": False, "station": station_info,
+                          "period": {"year": None, "month": None, "type": "year"},
+                          "value": None, "unit": "%", "valueText": None,
+                          "message": "该供电所暂无年度线损数据。请确认供电所名称，或换一个年份。"}
+                _attach_meta(result, scope, None, source=source)
+                return result
+        else:
+            yr = int(year)
+        rows = _mysql_query(
+            "db_dlj",
+            "SELECT stat_year, loss_rate, sales_volume, update_time, create_time "
+            "FROM dlj_data.t_power_push_station_year_summary "
+            "WHERE deleted_flag = 0 AND station_name = %s AND stat_year = %s "
+            "ORDER BY update_time DESC, id DESC LIMIT 1", (sname, str(yr)))
+        row = rows[0] if rows else None
+        value = _json_value(row.get("loss_rate")) if row else None
+        period = {"year": yr, "month": None, "type": "year"}
+        if row is None or value is None:
+            latest_rows = _mysql_query(
+                "db_dlj",
+                "SELECT MAX(stat_year) AS v FROM dlj_data.t_power_push_station_year_summary "
+                "WHERE deleted_flag = 0 AND station_name = %s AND loss_rate IS NOT NULL", (sname,))
+            latest_year = (latest_rows[0].get("v") if latest_rows else None) or None
+            msg = "该供电所 %d 年的年度线损率暂无数据。" % yr
+            if latest_year:
+                msg += "最近可用年份为 %s 年。" % str(latest_year)
+            result = {"found": False, "station": station_info, "period": period,
+                      "value": None, "unit": "%", "valueText": None, "message": msg}
+            if latest_year:
+                result["latestAvailableYear"] = _as_int(latest_year)
+            _attach_meta(result, scope, None, source=source)
+            return result
+        sales = _json_value(row.get("sales_volume")) if row else None
+        latest = _latest_ts([row.get("update_time") if row else None, row.get("create_time") if row else None])
+        result = {"found": True, "station": station_info, "period": period,
+                  "value": value, "unit": "%", "valueText": "%s%%" % _fmt_num(value),
+                  "salesVolume": sales, "salesVolumeUnit": "kWh" if sales is not None else None}
+        _attach_meta(result, scope, latest, source=source)
+        return result
+    except ToolError:
+        raise
+    except (LoginRequired, ApiError, QueryError, DataError) as exc:
+        raise ToolError(_tool_message(exc)) from None
+    except Exception:  # noqa: BLE001
+        raise ToolError("处理失败，请稍后重试（本次未改数据）。") from None
+
+
+@server.tool(name="workorder_audit", title=AUDIT_TITLE, description=AUDIT_DESC,
+             annotations=ToolAnnotations(title=AUDIT_TITLE, readOnlyHint=False, destructiveHint=True,
+                                         idempotentHint=False, openWorldHint=False))
+def workorder_audit(
+        ctx: Context,
+        workOrderId: Annotated[int, Field(description="工单编号")],
+        taskId: Annotated[int, Field(description="当前审批任务编号")],
+        decision: Annotated[str, Field(description="审批决定", json_schema_extra={"enum": ["approve", "reject"], "enumDescriptions": ["通过", "驳回"]})],
+        opinion: Annotated[str, Field(description="审批意见")],
+        nextAssigneeId: Annotated[int | None, Field(description="下一节点办理人编号")] = None,
+        nextAssigneeName: Annotated[str | None, Field(description="下一节点办理人姓名")] = None,
+) -> dict:
+    try:
+        if int(workOrderId) <= 0 or int(taskId) <= 0:
+            raise ToolError("workOrderId 和 taskId 都必须是正整数。未修改任何数据。")
+        if decision not in ("approve", "reject"):
+            raise ToolError("decision 只能是 approve（通过）或 reject（驳回）。未修改任何数据。")
+        opinion_s = str(opinion or "").strip()
+        if not opinion_s or len(opinion_s) > 500:
+            raise ToolError("审批意见必填，请先向用户确认意见；未修改任何数据。")
+        if (nextAssigneeId is None) != (nextAssigneeName is None):
+            raise ToolError("nextAssigneeId 和 nextAssigneeName 要么同时提供，要么都不提供。未修改任何数据。")
+        next_name: str | None = None
+        next_id: int | None = None
+        if nextAssigneeId is not None:
+            if int(nextAssigneeId) <= 0:
+                raise ToolError("nextAssigneeId 必须是正整数。未修改任何数据。")
+            next_id = int(nextAssigneeId)
+            next_name = str(nextAssigneeName or "").strip()
+            if not next_name:
+                raise ToolError("nextAssigneeName 不能为空；必须与 nextAssigneeId 同时提供。未修改任何数据。")
+            if len(next_name) > 50:
+                raise ToolError("nextAssigneeName 太长（最多 50 个字符）。未修改任何数据。")
+
+        auth = _bearer(ctx)
+        info = require_login(auth)
+        scope = _scope_from_login(info)
+        order = _get_workorder_for_user(auth, info, int(workOrderId))
+        flow_now = _as_int(order.get("flowStatus"))
+        node_now = str(order.get("currentNodeCode") or "")
+        if flow_now != 1:
+            raise ToolError("该工单流程不在进行中，不能审批。请先用 workorder_get 确认工单当前状态；未修改任何数据。")
+        if node_now in ACCEPTANCE_NODES:
+            raise ToolError("该工单当前是验收节点，不能走普通审批。验收不在本工具范围；未修改任何数据。")
+        before_order = _order_state(order)
+        employee_id = _as_int(info.get("employeeId"))
+
+        history: list[dict] | None = None
+        history_denied = False
+        try:
+            history = _history_for_order(auth, int(workOrderId))
+        except ApiError as exc:
+            if not _api_permission_denied(exc):
+                raise
+            history_denied = True
+
+        task: dict | None = None
+        todo_item: dict | None = None
+        if not history_denied and history is not None:
+            task = next((x for x in history if _as_int(x.get("id")) == int(taskId)), None)
+            if not isinstance(task, dict):
+                raise ToolError("工单 %s 下没有找到审批任务 %s。请先用 my_approvals 获取当前待办，再重试；未修改任何数据。"
+                                % (workOrderId, taskId))
+            task_status = _as_int(task.get("taskStatus"))
+            if task_status not in (0, 1):
+                raise ToolError("该审批任务当前状态为“%s”，不能重复审批。请先用 my_approvals 查看最新待办；未修改任何数据。"
+                                % (_task_status_text(task_status) or "未知"))
+            if _as_int(task.get("approvalRound")) != _as_int(order.get("approvalRound")):
+                raise ToolError("该审批任务不是工单当前审批轮次（可能已过期或被重新提交覆盖）。请用 my_approvals 获取最新任务；未修改任何数据。")
+            node_code = str(task.get("nodeCode") or "")
+            if node_code in ACCEPTANCE_NODES:
+                raise ToolError("该任务属于验收节点，不能通过普通审批处理；验收不在本工具范围。未修改任何数据。")
+            if node_code != node_now:
+                raise ToolError("该审批任务不是工单当前待处理节点。请先用 my_approvals 获取最新任务；未修改任何数据。")
+            operator_id = _as_int(task.get("operatorId"))
+            if operator_id is not None and employee_id is not None and operator_id != employee_id:
+                raise ToolError("该审批任务已分配给其他办理人，不能用当前账号处理。未修改任何数据。")
+            before_task = _task_state(task)
+        else:
+            # 流程历史对非全市账号有额外的设备归属限制；此时用“我的待办”确认
+            # 这个任务确实是当前账号名下、未分配、当前轮次的待办。
+            raw_items, _ = _my_todo_raw(auth, {"workOrderId": int(workOrderId), "pageNum": 1,
+                                               "pageSize": MAX_PAGE_SIZE})
+            todo_item = next((x for x in raw_items if _as_int(x.get("currentTaskId")) == int(taskId)), None)
+            if not isinstance(todo_item, dict):
+                raise ToolError("当前任务不在你的待办范围内，或无法确认任务归属（流程历史读取受限）。"
+                                "请先用 my_approvals 获取当前待办；未修改任何数据。")
+            task_status = _as_int(todo_item.get("currentTaskStatus"))
+            if task_status not in (0, 1):
+                raise ToolError("该审批任务当前状态不是待处理/处理中。请先用 my_approvals 查看最新待办；未修改任何数据。")
+            before_task = {"taskStatus": task_status,
+                           "taskStatusText": _task_status_text(task_status),
+                           "assigneeName": todo_item.get("currentTaskAssigneeName") or None,
+                           "source": SOURCE}
+
+        payload: dict[str, Any] = {"workOrderId": int(workOrderId), "taskId": int(taskId),
+                                   "result": 0 if decision == "approve" else 1}
+        if opinion_s:
+            payload["opinion"] = opinion_s
+        if next_id is not None:
+            payload["nextAssigneeId"] = next_id
+            payload["nextAssigneeName"] = next_name
+        _suizhou_call("workorder.multiLevelAudit", auth_header=auth, body=payload)
+
+        order_after = None
+        history_after: list[dict] | None = None
+        readback_error = None
+        try:
+            order_after = _get_workorder_for_user(auth, info, int(workOrderId))
+        except (ApiError, QueryError) as exc:
+            readback_error = _tool_message(exc)
+        if isinstance(order_after, dict):
+            try:
+                history_after = _history_for_order(auth, int(workOrderId))
+            except ApiError:
+                history_after = None
+        task_after = next((x for x in (history_after or []) if _as_int(x.get("id")) == int(taskId)), None)
+        after_task = _task_state(task_after)
+        readback_ok = False
+        if isinstance(order_after, dict):
+            after_flow = _as_int(order_after.get("flowStatus"))
+            after_node = str(order_after.get("currentNodeCode") or "")
+            if decision == "reject":
+                readback_ok = _as_int(order_after.get("workStatus")) == 4 and after_flow == 3
+            else:
+                readback_ok = (after_flow == 2) or (after_node != node_now)
+            if history_after is not None and task_after is None:
+                readback_ok = False
+            if history_after is not None and task_after is not None:
+                if decision == "reject":
+                    readback_ok = (readback_ok and _as_int(task_after.get("taskStatus")) == 3 and
+                                   _as_int(task_after.get("result")) == 1)
+                else:
+                    readback_ok = (readback_ok and _as_int(task_after.get("taskStatus")) == 2 and
+                                   _as_int(task_after.get("result")) == 0)
+        latest_parts: list[Any] = [order.get("updateTime"), order.get("createTime")]
+        if isinstance(order_after, dict):
+            latest_parts.extend([order_after.get("updateTime"), order_after.get("createTime")])
+        latest_parts.extend(x.get("createTime") for x in (history_after or []))
+        result: dict[str, Any] = {
+            "changed": True,
+            "decision": decision,
+            "workOrderId": int(workOrderId),
+            "taskId": int(taskId),
+            "opinion": opinion_s or None,
+            "nextAssigneeId": next_id,
+            "nextAssigneeName": next_name,
+            "before": {"workOrder": before_order, "task": before_task},
+            "after": {"workOrder": _order_state(order_after) if isinstance(order_after, dict) else None,
+                      "task": after_task},
+            "readbackOk": readback_ok,
+        }
+        if readback_error:
+            result["message"] = "审批已提交，但回读时遇到问题：%s 请稍后手工核对；本次不自动重试。" % readback_error
+        elif not readback_ok:
+            result["message"] = "审批已提交，但回读结果与预期不完全一致。请稍后手工核对（不要自动重试）。"
+        _attach_meta(result, scope, _latest_ts(latest_parts))
+        return result
+    except ToolError:
+        raise
+    except (LoginRequired, ApiError, QueryError, DataError) as exc:
+        raise ToolError(_tool_message(exc)) from None
+    except Exception:  # noqa: BLE001
+        raise ToolError("处理失败，请稍后重试（本次未改数据）。") from None
+
+
+@server.tool(name="workorder_update_status", title=UPDATE_TITLE, description=UPDATE_STATUS_DESC,
+             annotations=ToolAnnotations(title=UPDATE_TITLE, readOnlyHint=False, destructiveHint=True,
+                                         idempotentHint=False, openWorldHint=False))
 def workorder_update_status(
         ctx: Context,
         id: Annotated[int, Field(description="工单 id（正整数）")],
-        workStatus: Annotated[int, Field(description="目标状态：0/1/2/3/4/5/6/7/9/10")]) -> dict:
-    if int(id) <= 0:
-        raise ToolError("工单 id 必须是正整数")
-    status = int(workStatus)
-    if status not in WORK_STATUS_TEXT:
-        raise ToolError("workStatus 必须是 0/1/2/3/4/5/6/7/9/10 之一（没有“已处理”，6 表示施工中）")
-    auth = _bearer(ctx)
+        workStatus: Annotated[int, Field(description="目标状态：6=施工中（仅当前为 3 时），7=施工完成待验收（仅当前为 6 时）；本工具只用于登记施工进度（3→6、6→7），不能改成 3 或 10，不能回退或跳过。", json_schema_extra={"enum": [6, 7]})],
+) -> dict:
     try:
+        if int(id) <= 0:
+            raise ToolError("工单 id 必须是正整数。未修改任何数据。")
+        target = int(workStatus)
+        if target not in (6, 7):
+            if target == 10:
+                raise ToolError("不能把工单改成验收完成(10)：本工具只用于登记施工进度 3→6、6→7；"
+                                "验收由独立的验收接口/验收角色办理，助手第一版不开放验收写。未修改任何数据。")
+            raise ToolError("workStatus 只能是 6（施工中）或 7（施工完成待验收）；"
+                            "不能把目标改成 3 或 10，不能回退或跳过。未修改任何数据。")
+        auth = _bearer(ctx)
         info = require_login(auth)
-        body = _suizhou_call("workorder.get", {"id": int(id)}, auth)
-        data = body.get("data")
-        if not isinstance(data, dict):
-            raise ToolError("随州未返回该工单信息，无法确认数据范围，拒绝修改。")
-        allowed, reason = _workorder_scope_decision(info, data)
+        scope = _scope_from_login(info)
+        order = _get_workorder_for_user(auth, info, int(id))
+        current = _as_int(order.get("workStatus"))
+        before = _order_state(order)
+        if current == target:
+            result: dict[str, Any] = {
+                "changed": False, "before": {"workOrder": before}, "after": {"workOrder": before},
+                "readbackOk": True,
+                "message": "当前已是“%s”，无需修改。未调用修改。" % (_work_status_text(target) or target),
+            }
+            _attach_meta(result, scope, _latest_ts([order.get("updateTime"), order.get("createTime")]))
+            return result
+        allowed = (current == 3 and target == 6) or (current == 6 and target == 7)
         if not allowed:
-            raise ToolError(reason)
-        body = _suizhou_call("workorder.updateStatus",
-                             {"id": int(id), "workStatus": status}, auth)
-        return {"ok": True, "code": body.get("code"), "message": body.get("msg") or "",
-                "data": body.get("data"), "id": int(id), "workStatus": status,
-                "workStatusText": WORK_STATUS_TEXT.get(status, "")}
-    except (LoginRequired, ApiError, DataError) as exc:
-        raise ToolError(str(exc)) from None
-
-
-@server.tool(name="budget_execution_dashboard", description=DASHBOARD_DESC,
-             annotations=ToolAnnotations(readOnlyHint=True))
-def budget_execution_dashboard(
-        ctx: Context,
-        year: Annotated[int | None, Field(description="年度，如 2026（可选）")] = None,
-        countyCompanyId: Annotated[int | None, Field(description="县/市供电公司 id（可选）")] = None,
-        powerStationId: Annotated[int | None, Field(description="供电所 id（可选）")] = None) -> dict:
-    auth = _bearer(ctx)
-    try:
-        require_login(auth)
-    except LoginRequired as exc:
-        raise ToolError(str(exc)) from None
-    params: dict[str, Any] = {}
-    if year is not None:
-        if int(year) < 2000 or int(year) > 2100:
-            raise ToolError("year 必须是 2000–2100 之间的整数")
-        params["year"] = int(year)
-    for name, val in (("countyCompanyId", countyCompanyId), ("powerStationId", powerStationId)):
-        if val is not None:
-            if int(val) <= 0:
-                raise ToolError("%s 必须是正整数" % name)
-            params[name] = int(val)
-    try:
-        body = _suizhou_call("budgetExecution.dashboard", params, auth)
-        return {"ok": True, "code": body.get("code"), "message": body.get("msg") or "",
-                "data": body.get("data")}
-    except ApiError as exc:
-        raise ToolError(str(exc)) from None
-
-
-@server.tool(name="query_metric", description=QUERY_METRIC_DESC,
-             annotations=ToolAnnotations(readOnlyHint=True))
-def query_metric(
-        ctx: Context,
-        metric: Annotated[str, Field(description="指标编码：wo_count/wo_budget_total/budget_amount_total/ai_wo_count")],
-        period: Annotated[str | None, Field(description="统计周期：YYYY 或 YYYY-MM（可选；年度指标只支持 YYYY）")] = None,
-        dims: Annotated[list[str] | None, Field(description="分组维度（可选，必须是该指标数据包定义内的维度）")] = None) -> dict:
-    code = str(metric or "").strip()
-    if not code:
-        raise ToolError("metric 不能为空")
-    if not isinstance(dims, list) and dims is not None:
-        raise ToolError("dims 必须是字符串数组")
-    try:
-        return run_metric_query(code, period=period, dims=dims, auth_header=_bearer(ctx))
-    except (QueryError, DataError, ApiError, LoginRequired) as exc:
-        raise ToolError(str(exc)) from None
+            raise ToolError("当前工单状态为“%s”。本工具只允许施工进度：3→6（审核通过待施工→施工中）或 6→7（施工中→施工完成待验收）；"
+                            "目标状态 %d（%s）不适用。未修改任何数据。"
+                            % (_work_status_text(current) or (current if current is not None else "未知"), target,
+                               _work_status_text(target) or target))
+        _suizhou_call("workorder.updateStatus", {"id": int(id), "workStatus": target}, auth)
+        order_after = None
+        readback_error = None
+        try:
+            order_after = _get_workorder_for_user(auth, info, int(id))
+        except (ApiError, QueryError) as exc:
+            readback_error = _tool_message(exc)
+        after_status = _as_int(order_after.get("workStatus")) if isinstance(order_after, dict) else None
+        readback_ok = after_status == target
+        result = {
+            "changed": bool(readback_ok),
+            "before": {"workOrder": before},
+            "after": {"workOrder": _order_state(order_after) if isinstance(order_after, dict) else None},
+            "readbackOk": readback_ok,
+        }
+        if readback_error:
+            result["message"] = "修改已提交，但回读时遇到问题：%s 请稍后手工核对；本次不自动重试。" % readback_error
+        elif not readback_ok:
+            result["message"] = "修改已提交，但回读状态仍是“%s”（期望“%s”）。未确认成功，请稍后手工核对；本次不自动重试。" % (
+                _work_status_text(after_status) or "未知", _work_status_text(target) or target)
+        else:
+            result["message"] = "已登记为“%s”。" % (_work_status_text(target) or target)
+            if target == 7:
+                result["message"] += "工单进入待验收；验收由相应验收人按流程处理，本工具未执行验收。"
+        latest_parts: list[Any] = [order.get("updateTime"), order.get("createTime")]
+        if isinstance(order_after, dict):
+            latest_parts.extend([order_after.get("updateTime"), order_after.get("createTime")])
+        _attach_meta(result, scope, _latest_ts(latest_parts))
+        return result
+    except ToolError:
+        raise
+    except (LoginRequired, ApiError, QueryError, DataError) as exc:
+        raise ToolError(_tool_message(exc)) from None
+    except Exception:  # noqa: BLE001
+        raise ToolError("处理失败，请稍后重试（本次未改数据）。") from None
 
 
 # ── 资源 ─────────────────────────────────────────────────────────────────
 
+def _metric_scope_support(metric: dict) -> list[str]:
+    table = get_table(str(metric.get("table") or ""))
+    org = (table or {}).get("org_fields") if isinstance((table or {}).get("org_fields"), dict) else {}
+    out = ["管理员"]
+    if org.get("station"):
+        out.append("供电所")
+    if org.get("county"):
+        out.append("县公司")
+    return out
+
+
+def metrics_resource() -> dict:
+    items = []
+    for m in _items("metrics"):
+        table = get_table(str(m.get("table") or "")) or {}
+        time_field = str(m.get("time_field") or table.get("time_field") or "")
+        items.append({
+            "code": str(m.get("code") or ""),
+            "name": str(m.get("name") or ""),
+            "unit": str(m.get("unit") or ""),
+            "definition": str(m.get("definition") or ""),
+            "time_field": time_field,
+            "dimensions": [str(x) for x in (m.get("dimensions") or [])],
+            "period": "YYYY" if time_field == "year" else "YYYY 或 YYYY-MM",
+            "scope_support": _metric_scope_support(m),
+        })
+    return {
+        "title": "随州业务指标",
+        "metrics": items,
+        "line_loss": {
+            "tool": "station_line_loss",
+            "name": "供电所线损率",
+            "unit": "%",
+            "periods": ["年度", "月度（月份 1–12）"],
+            "source": "中台推送供电所汇总",
+            "description": "按供电所名称查询年度或当月线损率；只返回本人范围内的供电所；查不到或该月未发布会如实说明。",
+        },
+        "notes": [
+            "period 按指标时间口径：年度指标只用 YYYY；其他指标可用 YYYY 或 YYYY-MM。",
+            "dims 只能使用该指标列出的维度；dimension 为空时返回总数/单值。",
+            "所有指标按当前用户的数据范围过滤；没有可按该范围过滤的信息时会拒绝，不返回全量。",
+        ],
+    }
+
+
+def work_status_lookup() -> dict:
+    return {
+        "title": "随州工单状态",
+        "statuses": [{"code": k, "text": v} for k, v in sorted(WORK_STATUS_TEXT.items())],
+        "notes": [
+            "状态 8 未定义；历史数据中可能有 -1（历史状态），不代表正常状态。",
+            "施工进度登记只允许 3→6、6→7；7=施工完成待验收，不是验收完成；验收完成是 10。",
+            "审批通过/驳回使用 workorder_audit，一次一条；验收不在本服务工具中开放。",
+            "AI 工单数的粗粒度状态不与本状态字典混用。",
+        ],
+    }
+
+
 def package_summary() -> dict:
-    api_conn = get_connection("api") or {}
-    connections = []
-    for conn in _items("connections"):
-        if str(conn.get("type")) == "http":
-            connections.append({
-                "key": conn.get("key"), "type": "http",
-                "base_url": _api_base_url() if conn.get("key") == "api" else conn.get("base_url"),
-                "auth_mode": (conn.get("auth") or {}).get("mode"),
-                "credential_ref": conn.get("credential_ref") or "",
-                "timeout_s": conn.get("timeout_s"),
-            })
-        else:
-            connections.append({
-                "key": conn.get("key"), "type": conn.get("type"),
-                "host": conn.get("host"), "port": conn.get("port"),
-                "database": conn.get("database"), "readonly": bool(conn.get("readonly")),
-                "credential_ref": conn.get("credential_ref") or "",
-            })
-    datasets = [{
-        "name": t.get("name"), "connection": t.get("connection"), "schema": t.get("schema"),
-        "object": t.get("object"), "time_field": t.get("time_field"),
-        "org_fields": t.get("org_fields") or {}, "description": t.get("description") or "",
-    } for t in _items("tables")]
-    metrics = [{
-        "code": m.get("code"), "name": m.get("name"), "formula": m.get("formula"),
-        "table": m.get("table"), "time_field": m.get("time_field"),
-        "dimensions": m.get("dimensions") or [], "filters": m.get("filters") or [],
-        "unit": m.get("unit"), "definition": m.get("definition") or "",
-        "synonyms": m.get("synonyms") or [],
-    } for m in _items("metrics")]
-    apis = [{
-        "key": a.get("key"), "name": a.get("name"), "method": a.get("method"),
-        "path": a.get("path"), "mode": a.get("mode"), "description": a.get("description") or "",
-    } for a in _items("apis")]
-    docs = [{
-        "id": d.get("id"), "name": d.get("name"), "path": d.get("path"),
-        "kind": d.get("kind"), "description": d.get("description") or "",
-    } for d in _items("docs")]
+    datasets = []
+    for t in _items("tables"):
+        name = str(t.get("business_name") or "").strip()
+        if not name:
+            continue
+        datasets.append({"name": name, "description": str(t.get("description") or ""),
+                         "time_field": str(t.get("time_field") or "")})
+    metrics = metrics_resource()["metrics"]
+    docs = [{"id": d.get("id"), "name": d.get("name"), "description": d.get("description") or ""}
+            for d in _items("docs")]
     return {
         "package_version": PACKAGE.get("package_version"),
         "system": _system(),
         "description": PACKAGE.get("system", {}).get("description") or "",
-        "connections": connections,
         "datasets": datasets,
         "metrics": metrics,
-        "apis": apis,
         "docs": docs,
         "tools": TOOL_SUMMARY,
-        "resources": ["suizhou://package", "suizhou://docs/{id}"],
+        "resources": ["suizhou://package", "suizhou://dict/work-status", "suizhou://metrics", "suizhou://docs/{id}"],
         "data_policy_note": (
-            "凭证明文不返回；只读库凭证运行期从环境变量或平台库加密表解析。"
-            "4 个工具都要求当前用户有效的随州登录态（Authorization: Bearer <token>）；无 token / 登录失效不返回任何数据。"
-            "管理员（loginInfo.administratorFlag）全量；非管理员按 powerCompanyId（供电所，优先）/powerSupplyCompanyId（县公司）限制："
-            "workorder_get 与 workorder_update_status 校验工单所属组织；query_metric 按指标表组织字段过滤，"
-            "表无对应组织字段或本人无组织信息时拒绝（不回落全量）；budget_execution_dashboard 由随州接口按本人 token 强制范围。"
-            "query_metric 只接受数据包定义的指标与维度，不接受任意 SQL。"),
+            "所有工具都要求当前用户先登录随州业务系统；管理员为全部数据，其他人为本人供电所或县公司范围；"
+            "没有组织信息、或指标/数据无法按本人范围过滤时拒绝，不返回全量数据。"
+            "写工具仅在平台完成本人确认后调用，一次一条，不批量、不代他人、不自动重试。"
+            "工具结果不包含登录账号或内部连接信息。"
+        ),
     }
 
 
-@server.resource("suizhou://package", name="suizhou-package",
-                 title="随州 MCP 数据包", description="数据包摘要：连接（脱敏）、数据集、口径、接口、文档与工具",
+@server.resource("suizhou://package", name="suizhou-package", title="随州业务数据包",
+                 description="业务数据集、指标、文档与工具摘要（不含连接、凭据和内部路径）",
                  mime_type="application/json")
 def package_resource() -> str:
     return json.dumps(package_summary(), ensure_ascii=False, indent=2)
+
+
+@server.resource("suizhou://dict/work-status", name="suizhou-work-status",
+                 title="随州工单状态字典", description="工单状态编码与中文含义、施工进度与验收提示",
+                 mime_type="application/json")
+def work_status_resource() -> str:
+    return json.dumps(work_status_lookup(), ensure_ascii=False, indent=2)
+
+
+@server.resource("suizhou://metrics", name="suizhou-metrics",
+                 title="随州业务指标目录", description="可用指标、单位、维度、周期与数据范围支持；以及线损查询说明",
+                 mime_type="application/json")
+def metrics_resource_text() -> str:
+    return json.dumps(metrics_resource(), ensure_ascii=False, indent=2)
 
 
 def read_doc(doc_id: str) -> str:
@@ -948,7 +2095,7 @@ def read_doc(doc_id: str) -> str:
 
 
 @server.resource("suizhou://docs/{doc_id}", name="suizhou-doc",
-                 title="随州文档", description="随州业务文档（id=33/34/35，读取 docs 下的 Markdown 文件）",
+                 title="随州业务文档", description="随州业务文档（读取业务文档库中的 Markdown 文件）",
                  mime_type="text/markdown")
 def doc_resource(doc_id: str) -> str:
     return read_doc(doc_id)

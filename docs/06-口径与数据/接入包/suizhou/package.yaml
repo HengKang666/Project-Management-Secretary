@@ -1,0 +1,72 @@
+# 随州供电业务系统 · 标准接入包入口
+# 依据：《接入包标准形式与智能体能力架构》§2.2
+# 本文件给管理员与接入使用；MCP 技术实现不写在本包。
+
+version: "1.3"
+code: suizhou
+name: 随州供电业务系统
+description: "随州供电业务系统：工单、审批、验收、预算执行、经营指标与供电所线损的查询，以及经本人确认的单笔审批和施工进度登记。"
+owner: "AI 办公平台产品组（整理维护）；业务负责人/联系人待业务方指定"
+status: active                    # 启用
+updated: "2026-12-27"
+
+connection:
+  type: mcp
+  address: "由平台业务系统配置"
+  protocol: "Streamable HTTP"
+  timeout_seconds: 60
+  note: "不写内网地址、端口或数据库连接串；实际 MCP 地址由平台业务系统配置维护。"
+
+auth:
+  mode: user_delegated
+  identity: "当前用户本人的随州登录态"
+  admin_impersonation: false
+  note: "不写明文、不写凭据引用值；登录态由平台按当前用户提供，服务端不得使用管理员身份代操作。"
+
+data_scope:
+  policy_source: "平台「访问与权限」"
+  default: "跟业务系统"
+  admin: "全量查询；仍不能代替他人审批、验收或办理"
+  non_admin: "按本人所属供电所（优先）或县公司及下辖供电所过滤"
+  missing_org: "拒绝，不回落全量"
+  missing_org_field: "拒绝，不回落全量"
+
+references:
+  tools: tools.yaml
+  data: data.yaml
+  docs: docs/
+  acceptance: acceptance.yaml
+  knowledge_base:
+    id: 23
+    name: "随州供电业务知识库"
+    document_ids: [93, 94, 95, 96, 97, 98]
+
+change_log:
+  - version: "1.3"
+    date: "2026-12-27"
+    changes: >
+      审批意见改为必填（通过也需填写，如“同意”；驳回写原因）；workorder_audit 的 decision 标签改为“审批决定”、
+      中文枚举通过/驳回，补无预校验接口与提交后读回说明；施工进度登记明确只接受目标 6/7、不能改 3/10、
+      不能回退/跳过，改验收完成(10) 走独立验收、第一版不开放验收写；workorder_search 补充状态多选、
+      publishYear 年份口径与待验收 status=["7"]；确认卡缺信息先追问，不代编造。
+    confirmed_by: "待业务确认"
+  - version: "1.2"
+    date: "2026-12-27"
+    changes: >
+      按 DOC-03/KB-03 与 PKG-01 只读核对更正两处口径：流程节点配置共 9 行、当前启用 8 个
+      （市公司领导审批已逻辑删除、不启用；市公司财务部审核仍启用但当前新流程不会走到）；
+      当前可查指标 8 个 = 4 个业务已发布口径 + 4 个已开放只读查询（业务发布口径/命名待业务确认），
+      待审批数不在 8 个指标内，个人待办走 my_approvals；业务文档更新为 docs 87–92；
+      workorder_audit 的确认卡参数说明与 readback 说明同步最终实现。
+    confirmed_by: "待业务确认"
+  - version: "1.1"
+    date: "2026-12-27"
+    changes: >
+      按 QA-01 与现行 10 个 MCP 工具统一工具面；通用施工进度只允许目标 6（3→6）或 7（6→7）；
+      审批写经本人确认后由工具提交并读回，平台采用工具返回的 readbackOk；
+      待验收/验收完成/驳回/预算配置合计 4 个指标由 MCP 提供，业务发布口径待确认。
+    confirmed_by: "待业务确认"
+  - version: "1.0"
+    date: "2026-12-27"
+    changes: "随州业务文档与验收用例初稿；工具与指标以当前 MCP 服务为准。"
+    confirmed_by: "待业务确认"

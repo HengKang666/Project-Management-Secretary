@@ -1,7 +1,9 @@
 # -*- coding: utf-8 -*-
-"""AGENT-01：首页 AI 助手接口（`/api/office/assistant/*`）。
+"""BE-02/BE-03：首页 AI 助手接口（`/api/office/assistant/*`）。
 
-- POST /turns                                  一轮对话（随州 MCP 只读工具循环；消息落库）
+- POST /turns                                  一轮对话（平台级工具循环：动态读/写工具 + 知识/技能/工作流；写工具只出待确认卡）
+- POST /confirm                                本人确认写操作（一次性、未过期）→ mcp_host 确认/调用/回读 → 结果写回会话
+- POST /cancel                                 本人取消待确认写操作（不执行任何修改）
 - GET  /conversations                          我的助手会话列表
 - GET  /conversations/{id}/messages            会话历史消息（仅本人）
 """
@@ -21,15 +23,35 @@ class TurnIn(BaseModel):
     message: str = Field(min_length=1, max_length=4000)
 
 
+class ConfirmIn(BaseModel):
+    confirm_id: str = Field(min_length=1, max_length=64)
+
+
 def _raise(exc: agent.AssistantError):
     raise HTTPException(status_code=exc.status,
                         detail={'code': exc.code, 'message': exc.message})
 
 
-@router.post('/turns', summary='AI 助手对话（随州 MCP 只读工具循环；消息落库）')
+@router.post('/turns', summary='AI 助手对话（动态工具/知识/技能/工作流；写工具只出待确认卡）')
 async def assistant_turn(body: TurnIn, actor: CurrentActor = Depends(get_current_actor)):
     try:
         return await agent.run_turn(actor, body.message, conversation_id=body.conversation_id)
+    except agent.AssistantError as exc:
+        _raise(exc)
+
+
+@router.post('/confirm', summary='本人确认写操作（一次性；经 MCP 确认/调用/回读，结果写回会话）')
+async def assistant_confirm(body: ConfirmIn, actor: CurrentActor = Depends(get_current_actor)):
+    try:
+        return await agent.confirm_action(actor, body.confirm_id)
+    except agent.AssistantError as exc:
+        _raise(exc)
+
+
+@router.post('/cancel', summary='本人取消待确认写操作（不执行任何修改）')
+def assistant_cancel(body: ConfirmIn, actor: CurrentActor = Depends(get_current_actor)):
+    try:
+        return agent.cancel_action(actor, body.confirm_id)
     except agent.AssistantError as exc:
         _raise(exc)
 

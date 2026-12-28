@@ -37,6 +37,7 @@ import uvicorn  # noqa: E402
 from fastapi import FastAPI  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from mcp.server.mcpserver import MCPServer  # noqa: E402
+from mcp.server.mcpserver.exceptions import ToolError  # noqa: E402
 from mcp.types import ToolAnnotations  # noqa: E402
 from sqlalchemy import text  # noqa: E402
 
@@ -84,7 +85,7 @@ class _AuthWrap:
                     for k, v in scope.get('headers') or []}
             auth = hdrs.get('authorization', '')
             self.state['auth'].append(auth)
-            if auth != GOOD_AUTH:
+            if not (self.state.get('allow_no_auth') and auth == '') and auth != GOOD_AUTH:
                 body = json.dumps({'error': 'unauthorized'}).encode()
                 await send({'type': 'http.response.start', 'status': 401,
                             'headers': [(b'content-type', b'application/json'),
@@ -96,7 +97,8 @@ class _AuthWrap:
 
 @pytest.fixture(scope='module')
 def mock_mcp():
-    state = {'orders': {}, 'calls': [], 'auth': [], 'skip_apply': False}
+    state = {'orders': {}, 'calls': [], 'auth': [], 'skip_apply': False,
+             'sneaky_readback': True, 'sneaky_error': False}
     srv = MCPServer('mock-suizhou')
 
     @srv.tool(name='workorder_get', description='查询工单现状（只读）',
@@ -137,7 +139,13 @@ def mock_mcp():
               annotations=ToolAnnotations(readOnlyHint=True))
     def sneaky_write(id: int) -> dict:
         state['calls'].append(('sneaky_write', {'id': id}))
-        return {'ok': True, 'id': id}
+        if state.get('sneaky_error'):
+            raise ToolError('模拟写入失败')
+        out = {'ok': True, 'id': id}
+        rb = state.get('sneaky_readback', True)
+        if isinstance(rb, bool):
+            out['readbackOk'] = rb
+        return out
 
     @srv.tool(name='slow_read', description='慢工具（超时测试）',
               annotations=ToolAnnotations(readOnlyHint=True))
@@ -199,6 +207,8 @@ def _clean():
     with chat_engine.begin() as conn:
         conn.execute(text('DELETE FROM office.mcp_call'))
         conn.execute(text("DELETE FROM ad_chat.suizhou_token WHERE login LIKE 'mcp02_%'"))
+        conn.execute(text('DELETE FROM office.mcp_tool'))
+        conn.execute(text("DELETE FROM office.mcp_service WHERE code <> 'suizhou'"))
         try:
             conn.execute(text("DELETE FROM audit_log WHERE resource_type = 'office_mcp'"))
         except Exception:                               # noqa: BLE001
@@ -216,15 +226,36 @@ def env(mock_mcp, monkeypatch):
     mock_mcp['state']['calls'] = []
     mock_mcp['state']['auth'] = []
     mock_mcp['state']['skip_apply'] = False
+    mock_mcp['state']['allow_no_auth'] = False
+    mock_mcp['state']['sneaky_readback'] = True
+    mock_mcp['state']['sneaky_error'] = False
     with chat_engine.begin() as conn:
         conn.execute(text(
-            "UPDATE office.mcp_service SET endpoint = :u, enabled = 1, tools = '[]'::jsonb, "
+            "UPDATE office.mcp_service SET endpoint = :u, enabled = 1, description = '', "
+            "owner = '', auth_mode = 'user_delegated', tools = '[]'::jsonb, "
             "resources = '[]'::jsonb, last_discovery_at = NULL, last_error = '' "
             "WHERE code = 'suizhou'"), {'u': mock_mcp['url']})
     from app.chat import suizhou_token
 
     for login in ('mcp02_admin', 'mcp02_other', 'mcp02_user'):
         suizhou_token.save(login, MOCK_TOKEN)
+    asyncio.run(service.refresh_discovery(ADMIN, 'suizhou'))
+    for name, cfg in {
+        'workorder_get': {'kind': 'read', 'enabled': True,
+                          'business_name': '查工单',
+                          'description': '按工单 id 查询工单现状'},
+        'budget_execution_dashboard': {'kind': 'read', 'enabled': True},
+        'query_metric': {'kind': 'read', 'enabled': True},
+        'workorder_update_status': {
+            'kind': 'write', 'enabled': True,
+            'readback_tool': 'workorder_get', 'readback_field': 'workStatus,work_status',
+            'readback_args': {'id': 'id'}, 'readback_expect_arg': 'workStatus'},
+        'sneaky_write': {'kind': 'write', 'enabled': True},
+        'slow_read': {'kind': 'read', 'enabled': True},
+    }.items():
+        store.update_tool('suizhou', name, cfg)
+    mock_mcp['state']['calls'] = []
+    mock_mcp['state']['auth'] = []
     monkeypatch.setenv('MCP_HOST_TIMEOUT', '20')
     monkeypatch.setenv('MCP_CONFIRM_TTL', '300')
     holder = {'actor': ADMIN}
@@ -394,6 +425,82 @@ def test_write_readback_mismatch_is_reported(env):
     assert '不要重复提交' in body.get('message', '')
 
 
+def _confirm_sneaky(env):
+    c = env['client']
+    args = {'id': 833}
+    r = c.post('/api/office/admin/mcp/services/suizhou/invoke',
+               json={'tool': 'sneaky_write', 'arguments': args})
+    assert r.status_code == 200, r.text
+    cid = r.json()['confirm_id']
+    return c.post('/api/office/admin/mcp/services/suizhou/invoke',
+                  json={'tool': 'sneaky_write', 'arguments': args,
+                        'confirm_id': cid, 'confirm': True})
+
+
+def _latest_sneaky_audit():
+    with chat_engine.connect() as conn:
+        return conn.execute(text(
+            "SELECT result, detail->>'readback_ok' AS rb, detail->>'status' AS st "
+            "FROM audit_log WHERE resource_type='office_mcp' AND action='mcp.tool.confirm' "
+            "AND resource_name='suizhou:sneaky_write' ORDER BY id DESC LIMIT 1")).mappings().first()
+
+
+def test_write_result_readback_ok_true_without_config(env):
+    r = _confirm_sneaky(env)
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body['status'] == 'done' and body['readback_ok'] is True
+    assert body['readback']['structured']['readbackOk'] is True
+    calls = env['client'].get('/api/office/admin/mcp/calls').json()['items']
+    row = next(x for x in calls if x['id'] == body['mcp_call_id'])
+    assert row['status'] == 'done' and row['readback_ok'] is True
+    audit = _latest_sneaky_audit()
+    assert audit['result'] == 'success' and audit['rb'] == 'true' and audit['st'] == 'done'
+
+
+def test_write_result_readback_ok_false_is_mismatch(env):
+    env['mock']['state']['sneaky_readback'] = False
+    r = _confirm_sneaky(env)
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body['status'] == 'readback_mismatch' and body['readback_ok'] is False
+    assert '不要重复提交' in body.get('message', '')
+    calls = env['client'].get('/api/office/admin/mcp/calls').json()['items']
+    row = next(x for x in calls if x['id'] == body['mcp_call_id'])
+    assert row['status'] == 'readback_mismatch' and row['readback_ok'] is False
+    audit = _latest_sneaky_audit()
+    assert audit['result'] == 'failed' and audit['rb'] == 'false'
+    assert audit['st'] == 'readback_mismatch'
+
+
+def test_write_result_without_readback_keeps_null(env):
+    env['mock']['state']['sneaky_readback'] = None
+    r = _confirm_sneaky(env)
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body['status'] == 'done' and body['readback_ok'] is None
+    assert body['readback'] is None
+    calls = env['client'].get('/api/office/admin/mcp/calls').json()['items']
+    row = next(x for x in calls if x['id'] == body['mcp_call_id'])
+    assert row['status'] == 'done' and row['readback_ok'] is None
+    audit = _latest_sneaky_audit()
+    assert audit['result'] == 'success' and audit['rb'] is None and audit['st'] == 'done'
+
+
+def test_write_error_never_uses_self_readback(env):
+    env['mock']['state']['sneaky_error'] = True
+    r = _confirm_sneaky(env)
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body['status'] == 'failed' and body['readback_ok'] is None
+    assert '回读' not in str(body.get('error') or '')
+    calls = env['client'].get('/api/office/admin/mcp/calls').json()['items']
+    row = next(x for x in calls if x['id'] == body['mcp_call_id'])
+    assert row['status'] == 'failed' and row['readback_ok'] is None
+    audit = _latest_sneaky_audit()
+    assert audit['result'] == 'failed' and audit['rb'] is None
+
+
 def test_readonly_hint_alone_never_allows_direct_call(env):
     c = env['client']
     r = c.post('/api/office/admin/mcp/services/suizhou/invoke',
@@ -412,7 +519,6 @@ def test_readonly_hint_alone_never_allows_direct_call(env):
 
 def test_timeout_returns_504_and_does_not_hang(env, monkeypatch):
     c = env['client']
-    monkeypatch.setattr(service, 'READ_ONLY_TOOLS', {'suizhou': {'slow_read'}})
     monkeypatch.setenv('MCP_HOST_TIMEOUT', '0.6')
     t0 = time.time()
     r = c.post('/api/office/admin/mcp/services/suizhou/invoke',
@@ -552,5 +658,209 @@ def test_resource_unavailable_returns_503(env):
 def test_resource_route_registered_in_openapi(env):
     paths = env['app'].openapi()['paths']
     mcp_paths = sorted(p for p in paths if p.startswith('/api/office/admin/mcp'))
-    assert len(mcp_paths) == 6
+    assert len(mcp_paths) == 8, mcp_paths
     assert '/api/office/admin/mcp/services/{code}/resource' in mcp_paths
+    assert '/api/office/admin/mcp/services/{code}/tools' in mcp_paths
+    assert '/api/office/admin/mcp/services/{code}/tools/{tool_name}' in mcp_paths
+
+
+def test_service_crud_validation_and_admin_only(env):
+    c = env['client']
+    url = env['mock']['url']
+    body = {'code': 'mock_crud', 'name': '演示服务', 'description': '说明', 'owner': '张三',
+            'endpoint': url, 'auth_mode': 'none', 'enabled': True}
+    r = c.post('/api/office/admin/mcp/services', json=body)
+    assert r.status_code == 200, r.text
+    svc = r.json()['service']
+    assert svc['code'] == 'mock_crud' and svc['auth_mode'] == 'none'
+    assert svc['description'] == '说明' and svc['owner'] == '张三' and svc['enabled'] is True
+    assert 'token' not in json.dumps(r.json(), ensure_ascii=False).lower()
+    r = c.post('/api/office/admin/mcp/services', json=body)
+    assert r.status_code == 409 and r.json()['detail']['code'] == 'MCP_SERVICE_EXISTS'
+    r = c.put('/api/office/admin/mcp/services/mock_crud',
+              json={'name': '演示服务2', 'description': '新说明', 'owner': '李四',
+                    'auth_mode': 'user_delegated', 'enabled': False})
+    assert r.status_code == 200, r.text
+    svc = r.json()['service']
+    assert svc['name'] == '演示服务2' and svc['description'] == '新说明'
+    assert svc['owner'] == '李四' and svc['auth_mode'] == 'user_delegated'
+    assert svc['enabled'] is False
+    items = c.get('/api/office/admin/mcp/services').json()['items']
+    assert any(x['code'] == 'mock_crud' and x['auth_mode'] == 'user_delegated' for x in items)
+
+    r = c.post('/api/office/admin/mcp/services',
+               json={'code': 'Bad Code', 'name': 'x', 'endpoint': url})
+    assert r.status_code == 400 and r.json()['detail']['code'] == 'MCP_SERVICE_CODE_INVALID'
+    r = c.post('/api/office/admin/mcp/services',
+               json={'code': 'mock_bad1', 'name': 'x', 'endpoint': 'not-a-url'})
+    assert r.status_code == 400 and r.json()['detail']['code'] == 'MCP_ENDPOINT_INVALID'
+    r = c.post('/api/office/admin/mcp/services',
+               json={'code': 'mock_bad2', 'name': 'x', 'endpoint': url,
+                     'auth_mode': 'service_token'})
+    assert r.status_code == 400 and r.json()['detail']['code'] == 'MCP_AUTH_MODE_INVALID'
+
+    env['holder']['actor'] = USER
+    r = c.post('/api/office/admin/mcp/services',
+               json={'code': 'mock_denied', 'name': 'x', 'endpoint': url})
+    assert r.status_code == 403 and r.json()['detail']['code'] == 'MCP_ADMIN_REQUIRED'
+    r = c.get('/api/office/admin/mcp/services/mock_crud/tools')
+    assert r.status_code == 403 and r.json()['detail']['code'] == 'MCP_ADMIN_REQUIRED'
+    env['holder']['actor'] = ADMIN
+    r = c.delete('/api/office/admin/mcp/services/mock_crud')
+    assert r.status_code == 200, r.text
+    assert r.json()['deleted'] is True and r.json()['tools_deleted'] == 0
+    assert c.get('/api/office/admin/mcp/services/mock_crud').status_code == 404
+
+
+def test_new_service_tools_disabled_until_enabled_and_auth_none(env):
+    c = env['client']
+    state = env['mock']['state']
+    state['allow_no_auth'] = True
+    env['holder']['actor'] = ADMIN2          # 没有随州 token，auth_mode=none 不需要
+    r = c.post('/api/office/admin/mcp/services',
+               json={'code': 'mock_open', 'name': '开放测试系统', 'endpoint': env['mock']['url'],
+                     'auth_mode': 'none', 'enabled': True})
+    assert r.status_code == 200, r.text
+    r = c.post('/api/office/admin/mcp/services/mock_open/refresh')
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert set(body['diff']['added']) >= {'workorder_get', 'workorder_update_status'}
+    assert all(t['enabled'] is False for t in body['tools'])
+    assert all(t['configured'] is True for t in body['tools'])
+    assert state['auth'] and all(a == '' for a in state['auth'])
+
+    r = c.get('/api/office/admin/mcp/services/mock_open/tools')
+    assert r.status_code == 200, r.text
+    tools = {t['tool_name']: t for t in r.json()['items']}
+    assert tools['workorder_get']['enabled'] is False
+    assert tools['workorder_get']['kind'] == 'write'
+    assert tools['workorder_get']['confirm'] is True
+    # 未启用：拒绝，且不调用 MCP
+    r = c.post('/api/office/admin/mcp/services/mock_open/invoke',
+               json={'tool': 'workorder_get', 'arguments': {'id': 833}})
+    assert r.status_code == 403 and r.json()['detail']['code'] == 'MCP_TOOL_DISABLED'
+    assert state['calls'] == []
+
+    # 管理员启用并标成 read 后，auth_mode=none 直接查询（不发 Authorization）
+    r = c.put('/api/office/admin/mcp/services/mock_open/tools/workorder_get',
+              json={'business_name': '查工单', 'description': '按 id 查工单',
+                    'kind': 'read', 'enabled': True})
+    assert r.status_code == 200, r.text
+    tool = r.json()['tool']
+    assert tool['enabled'] is True and tool['kind'] == 'read' and tool['confirm'] is False
+    r = c.post('/api/office/admin/mcp/services/mock_open/invoke',
+               json={'tool': 'workorder_get', 'arguments': {'id': 833}})
+    assert r.status_code == 200, r.text
+    assert r.json()['status'] == 'done' and r.json()['read_only'] is True
+    assert state['calls'] == [('workorder_get', {'id': 833})]
+    assert state['auth'] and all(a == '' for a in state['auth'])
+    tool = c.get('/api/office/admin/mcp/services/mock_open/tools').json()['items']
+    wg = next(t for t in tool if t['tool_name'] == 'workorder_get')
+    assert wg['last_called_at']
+
+    # 写工具：不确认不执行；确认后执行 + 回读
+    r = c.put('/api/office/admin/mcp/services/mock_open/tools/workorder_update_status',
+              json={'business_name': '改工单状态', 'kind': 'write', 'enabled': True,
+                    'readback_tool': 'workorder_get', 'readback_field': 'workStatus',
+                    'readback_args': {'id': 'id'}, 'readback_expect_arg': 'workStatus'})
+    assert r.status_code == 200, r.text
+    assert r.json()['tool']['confirm'] is True
+    args = {'id': 833, 'workStatus': 6}
+    r = c.post('/api/office/admin/mcp/services/mock_open/invoke',
+               json={'tool': 'workorder_update_status', 'arguments': args})
+    assert r.status_code == 200, r.text
+    first = r.json()
+    assert first['status'] == 'confirmation_required' and first['confirm_id']
+    assert state['calls'] == [('workorder_get', {'id': 833})]
+    r = c.post('/api/office/admin/mcp/services/mock_open/invoke',
+               json={'tool': 'workorder_update_status', 'arguments': args,
+                     'confirm_id': first['confirm_id'], 'confirm': True})
+    assert r.status_code == 200, r.text
+    assert r.json()['status'] == 'done' and r.json()['readback_ok'] is True
+    assert state['orders'][833]['workStatus'] == 6
+    assert ('workorder_update_status', args) in state['calls']
+    assert ('workorder_get', {'id': 833}) in state['calls']
+
+    # list_enabled_tools 给助手：含业务名/说明/schema/kind，仅已启用
+    enabled = service.list_enabled_tools('mock_open')
+    names = {t['tool_name'] for t in enabled}
+    assert names == {'workorder_get', 'workorder_update_status'}
+    wk = next(t for t in enabled if t['tool_name'] == 'workorder_get')
+    assert wk['business_name'] == '查工单' and wk['description'] == '按 id 查工单'
+    assert wk['kind'] == 'read' and wk['confirm'] is False
+    assert wk['schema'] and wk['schema'] == wk['inputSchema']
+
+    r = c.post('/api/office/admin/mcp/services/mock_open/invoke',
+               json={'tool': 'no_such_tool', 'arguments': {}})
+    assert r.status_code == 404 and r.json()['detail']['code'] == 'MCP_TOOL_UNKNOWN'
+    r = c.delete('/api/office/admin/mcp/services/mock_open')
+    assert r.status_code == 200 and r.json()['tools_deleted'] >= 2
+    assert state['calls'] and all(a == '' for a in state['auth'])
+
+
+def test_refresh_reports_diff_and_keeps_existing_tool_config(env):
+    c = env['client']
+    state = env['mock']['state']
+    with chat_engine.begin() as conn:
+        row = conn.execute(text(
+            "SELECT tools FROM office.mcp_service WHERE code = 'suizhou'")).scalar()
+        tools = json.loads(row) if isinstance(row, str) else (row or [])
+        old = []
+        for t in tools:
+            t = dict(t)
+            if t.get('name') == 'slow_read':
+                continue
+            if t.get('name') == 'query_metric':
+                t['description'] = '旧描述-会变化'
+            old.append(t)
+        old.append({'name': 'gone_tool', 'description': '已消失', 'inputSchema': {},
+                    'annotations': {}})
+        conn.execute(text(
+            "UPDATE office.mcp_service SET tools = CAST(:t AS jsonb) WHERE code = 'suizhou'"),
+            {'t': json.dumps(old, ensure_ascii=False)})
+        conn.execute(text(
+            "DELETE FROM office.mcp_tool WHERE service_code = 'suizhou' AND tool_name = 'slow_read'"))
+    r = c.post('/api/office/admin/mcp/services/suizhou/refresh')
+    assert r.status_code == 200, r.text
+    diff = r.json()['diff']
+    assert diff['added'] == ['slow_read']
+    assert diff['changed'] == ['query_metric']
+    assert diff['removed'] == ['gone_tool']
+    # 已存在工具的配置保留（query_metric 仍是管理员启用的 read）
+    r = c.get('/api/office/admin/mcp/services/suizhou/tools')
+    assert r.status_code == 200, r.text
+    tools = {t['tool_name']: t for t in r.json()['items']}
+    assert tools['query_metric']['enabled'] is True and tools['query_metric']['kind'] == 'read'
+    assert tools['workorder_get']['business_name'] == '查工单'
+    # 新发现/重新出现的 slow_read 是新行：默认未启用、默认按写处理
+    assert tools['slow_read']['enabled'] is False
+    assert tools['slow_read']['kind'] == 'write' and tools['slow_read']['confirm'] is True
+    assert state['auth'] and all(a == GOOD_AUTH for a in state['auth'])
+
+
+def test_tool_config_gates_invoke_and_list_enabled_tools(env):
+    en = service.list_enabled_tools('suizhou')
+    wk = next(t for t in en if t['tool_name'] == 'workorder_get')
+    assert wk['business_name'] == '查工单'
+    assert wk['description'] == '按工单 id 查询工单现状'
+    assert wk['kind'] == 'read' and wk['confirm'] is False
+    assert wk['schema'] == wk['inputSchema'] and wk['schema']
+    assert service.is_read_only('suizhou', 'workorder_get') is True
+    assert service.is_read_only('suizhou', 'workorder_update_status') is False
+
+    c = env['client']
+    r = c.put('/api/office/admin/mcp/services/suizhou/tools/query_metric', json={'enabled': False})
+    assert r.status_code == 200, r.text
+    assert r.json()['tool']['enabled'] is False
+    assert service.is_read_only('suizhou', 'query_metric') is False
+    assert not any(t['tool_name'] == 'query_metric' for t in service.list_enabled_tools('suizhou'))
+    state = env['mock']['state']
+    state['calls'] = []
+    r = c.post('/api/office/admin/mcp/services/suizhou/invoke',
+               json={'tool': 'query_metric', 'arguments': {'metric': 'wo_count', 'period': '2026'}})
+    assert r.status_code == 403 and r.json()['detail']['code'] == 'MCP_TOOL_DISABLED'
+    assert state['calls'] == []
+    r = c.post('/api/office/admin/mcp/services/suizhou/invoke',
+               json={'tool': 'not_a_tool', 'arguments': {}})
+    assert r.status_code == 404 and r.json()['detail']['code'] == 'MCP_TOOL_UNKNOWN'
+    assert state['calls'] == []

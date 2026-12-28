@@ -1,28 +1,28 @@
 import { useSearchParams } from 'react-router-dom'
 import SectionShell from './SectionShell'
-import Agent from '../Agent'
+import Kb from '../Kb'
 import Skills from '../Skills'
-import WorkflowDocs from './WorkflowDocs'
+import Flows from '../Flows'
+import AgentTools from './AgentTools'
 
 const TABS = [
-  { key: 'identity', label: '身份与风格' },
+  { key: 'knowledge', label: '知识' },
   { key: 'skills', label: '技能' },
-  { key: 'workflow', label: '工作流与文档' },
+  { key: 'flows', label: '工作流' },
+  { key: 'tools', label: '工具' },
 ] as const
 
-/** 工作台 → 智能体：身份与风格 / 技能 / 工作流与文档（文档不再单列入口）。 */
+type TabKey = (typeof TABS)[number]['key']
+
+/** 工作台 → 智能体：知识 / 技能 / 工作流 / 工具（身份与说话方式为产品内置，不再配置）。 */
 export default function AgentSection() {
   const [sp, setSp] = useSearchParams()
-  const raw = sp.get('tab') || 'identity'
-  const tab = TABS.some((t) => t.key === raw) ? raw : 'identity'
-  const pick = (key: string) => setSp(key === 'identity' ? {} : { tab: key }, { replace: true })
+  const raw = sp.get('tab') || ''
+  const tab: TabKey = TABS.some((t) => t.key === raw) ? (raw as TabKey) : 'knowledge'
+  const pick = (key: TabKey) => setSp(key === 'knowledge' ? {} : { tab: key }, { replace: true })
 
   return (
-    <SectionShell
-      title="智能体"
-      subtitle="只有一个智能体：身份与风格、技能、工作流与文档都在这一处。"
-      testid="workbench-agent"
-    >
+    <SectionShell title="智能体" testid="workbench-agent">
       <div className="ws-tabs" role="tablist" aria-label="智能体">
         {TABS.map((t) => (
           <button
@@ -38,9 +38,9 @@ export default function AgentSection() {
           </button>
         ))}
       </div>
-      {tab === 'identity' && (
-        <div className="ws-embed" data-testid="agent-identity">
-          <Agent title="身份与风格" />
+      {tab === 'knowledge' && (
+        <div className="ws-embed" data-testid="agent-knowledge">
+          <Kb />
         </div>
       )}
       {tab === 'skills' && (
@@ -48,7 +48,12 @@ export default function AgentSection() {
           <Skills />
         </div>
       )}
-      {tab === 'workflow' && <WorkflowDocs />}
+      {tab === 'flows' && (
+        <div className="ws-embed" data-testid="agent-flows">
+          <Flows />
+        </div>
+      )}
+      {tab === 'tools' && <AgentTools />}
     </SectionShell>
   )
 }

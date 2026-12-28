@@ -1,20 +1,20 @@
 # ============================================================================
-# 随州供电业务系统 · MCP 数据包（2026-12-25 MCP-01）
-# 来源：docs/06-口径与数据/2026-12-23-随州供电业务系统接入包.yaml
-# 保留：connections / apis / tables / metrics / docs
-# 去掉：cases / rules / trigger / slots / permissions / acceptance_questions
+# 随州供电业务系统 · MCP 数据包（2026-12-27 MCP-V2）
+# 来源：docs/06-口径与数据/2026-12-23-随州供电业务系统接入包.yaml、RECON-02、RESEARCH-04
+# 保留：connections / apis / tables / metrics / docs（服务内部使用）
 # 凭证：只写 credential_ref（不写明文）；由服务从环境变量或平台库
 #       office.access_credential（PKG_suizhou_<ref>）解析。
 # 随州接口：默认 http://127.0.0.1:11999（环境变量 SUIZHOU_BASE_URL 可覆盖）；
 #           context-path=/api，本包 apis.path 已含 /api。
 # 只读库：dlj_data 业务表 + ai_data AI 表，MySQL 只读事务查询。
+# 说明：tool 描述与 suizhou://package 资源只输出业务信息，不输出连接/路径/凭据/table 名。
 # ============================================================================
 package_version: 1
 system:
   code: suizhou
   name: 随州供电业务系统
   owner: admin
-  description: 随州供电业务系统（本地 11999 接口 + MySQL dlj_data/ai_data 只读）；MCP 数据包，凭证只引用 credential_ref。
+  description: 随州供电业务系统：查工单、待审批、流程、预算执行、经营指标和供电所线损；所有结果按当前用户数据范围过滤。
   env: prod
 connections:
 - key: api
@@ -133,16 +133,8 @@ apis:
         type: integer
         required: true
         enum:
-        - 0
-        - 1
-        - 2
-        - 3
-        - 4
-        - 5
         - 6
         - 7
-        - 9
-        - 10
   output:
     wrapper: ResponseDTO
     data: String
@@ -151,7 +143,7 @@ apis:
         type: integer
       msg:
         type: string
-  description: 只改 work_status 的专用接口（query 参数 id/workStatus，无 body）。不要用 /api/power/workOrder/update（全量、会清空成本明细）。
+  description: 只登记施工进度：仅允许 3→6（施工中）、6→7（施工完成待验收）；同状态不写。7 会生成验收任务，不提供 7→10；不要用 /api/power/workOrder/update（全量、会清空成本明细）。
 - key: budgetExecution.dashboard
   name: 预算执行看板
   method: GET
@@ -174,7 +166,7 @@ apis:
   output:
     wrapper: ResponseDTO
     description: 年度预算与项目执行统计（按账号数据权限；字段以真实接口响应为准）。
-  description: 预算执行年度统计；执行预算口径按后端实现（3/6/7/10 等，详见校正版预算口径文档）；随州接口要求登录。
+  description: 预算执行年度统计；执行预算口径按后端实现（3/6/7/10 等，详见数据口径与字典文档）；随州接口要求登录。
 - key: auth.loginInfo
   name: 当前登录用户信息
   method: GET
@@ -182,34 +174,130 @@ apis:
   mode: read
   connection: api
   object: login_info
-  description: 内部调用（不暴露为工具）：按 Authorization 解析当前随州用户的 loginName、administratorFlag、powerCompanyId、powerSupplyCompanyId，仅用于 query_metric 的 data_scope。
+  description: 内部调用（不暴露为工具）：按 Authorization 解析当前随州用户的 loginName、administratorFlag、powerCompanyId、powerSupplyCompanyId，仅用于身份与数据范围。
+- key: workorder.pageQuery
+  name: 工单搜索
+  method: POST
+  path: /api/power/workOrder/pageQuery
+  mode: read
+  connection: api
+  object: work_order
+  description: 只读分页搜索。服务端按 loginInfo 的组织范围强制过滤；服务端解析业务名称后传机构/台区/线路 id。
+- key: workorder.myTodo
+  name: 我的待审批
+  method: POST
+  path: /api/power/task/myTodo
+  mode: read
+  connection: api
+  object: work_order
+  description: 只读。仅返回当前用户角色匹配、申请人部门在本人部门子树、未分配的待办；不按日期筛选，不是全局列表。
+- key: workorder.flowHistory
+  name: 工单流程历史
+  method: GET
+  path: /api/power/task/history/{orderId}
+  mode: read
+  connection: api
+  object: work_order_flow
+  description: 只读。按工单 id 取全部审批任务（含待处理/处理中/已完成/已驳回）；先做工单范围校验。
+- key: workorder.acceptanceList
+  name: 工单验收记录
+  method: GET
+  path: /api/power/task/acceptance/{orderId}
+  mode: read
+  connection: api
+  object: work_order_acceptance
+  description: 只读。按工单 id 取验收记录；先做工单范围校验。
+- key: workorder.multiLevelAudit
+  name: 单笔多级审批
+  method: POST
+  path: /api/power/task/multiLevelAudit
+  mode: write
+  connection: api
+  object: work_order_audit
+  risk: L3
+  confirm: true
+  description: 写。服务端按当前登录用户校验任务/轮次/当前节点/节点角色或办理人；请求中不发送 userId，不代他人；一次一条，不批量。
 tables:
 - name: t_power_work_order
   connection: db_dlj
   schema: dlj_data
   object: work_order
+  business_name: 项目工单
   time_field: create_time
   org_fields:
     station: power_company_id
-  description: 随州业务工单主表（dlj_data）：状态按 WorkStatusEnum 0..10；deleted_flag='0' 有效；时间口径 create_time；该表只有供电所字段 power_company_id（varchar），无县字段。
+  description: 项目工单/缺陷治理工单；有效数据为未删除；状态按工单状态字典；只能按供电所过滤，不能按县公司过滤。
 - name: t_power_company_budget_result
   connection: db_dlj
   schema: dlj_data
   object: budget_result
+  business_name: 预算分配结果
   time_field: year
   org_fields:
     station: power_station_id
     county: county_company_id
-  description: 随州预算分配结果（dlj_data）：deleted_flag=0 有效；年度 year；组织字段 county_company_id/power_station_id；金额 budget_amount。
+  description: 供电所年度预算分配结果；可按县公司或供电所过滤；有效数据为未删除。
 - name: t_power_ai_work_order
   connection: db_ai
   schema: ai_data
   object: ai_work_order
+  business_name: AI 工单镜像
   time_field: year
   org_fields:
     station: power_station_id
     county: county_company_id
-  description: 随州 AI 工单镜像（ai_data，当前有效；非 dlj_data 旧镜像）：work_status 为粗粒度 0/2/3/NULL，无 deleted_flag、无 create_time；年度 year；不与业务表 0..10 状态混用。
+  description: 供 AI/大屏使用的工单查询镜像，仅用于 AI 工单数；状态为粗粒度口径，年度查询，不与官方工单状态混用。
+- name: t_power_company_budget_allocation
+  connection: db_dlj
+  schema: dlj_data
+  object: budget_allocation
+  business_name: 县公司预算配置
+  time_field: year
+  org_fields:
+    county: county_company_id
+  description: 县公司年度预算配置总额；可按县公司过滤；只能按县公司过滤，不能按供电所过滤。
+- name: t_power_company
+  connection: db_dlj
+  schema: dlj_data
+  object: power_company
+  time_field: update_time
+  business_name: 供电所档案
+  description: 供电所名称、编号及所属县公司，用于名称解析和数据范围核对。
+- name: t_power_supply_company
+  connection: db_dlj
+  schema: dlj_data
+  object: power_supply_company
+  time_field: update_time
+  business_name: 县公司档案
+  description: 县公司名称和编号，用于名称解析和数据范围核对。
+- name: t_power_area
+  connection: db_dlj
+  schema: dlj_data
+  object: power_area
+  time_field: update_time
+  business_name: 台区档案
+  description: 台区名称、所属线路和供电所，用于按台区名称筛选工单。
+- name: t_power_line
+  connection: db_dlj
+  schema: dlj_data
+  object: power_line
+  time_field: update_time
+  business_name: 线路档案
+  description: 线路名称、所属供电所和变电站，用于按线路名称筛选工单。
+- name: t_power_push_station_year_summary
+  connection: db_dlj
+  schema: dlj_data
+  object: station_year_summary
+  time_field: stat_year
+  business_name: 供电所年度线损汇总
+  description: 中台推送的供电所年度线损率与售电量汇总；线损率单位为百分比。
+- name: t_power_push_station_month_summary
+  connection: db_dlj
+  schema: dlj_data
+  object: station_month_summary
+  time_field: stat_month
+  business_name: 供电所月度线损汇总
+  description: 中台推送的供电所月度线损率与售电量汇总；当月线损率单位为百分比，可能尚未发布。
 metrics:
 - code: wo_count
   name: 工单数
@@ -228,7 +316,7 @@ metrics:
   synonyms:
   - 工单数量
   owner: admin
-  definition: 统计周期内随州业务工单表 t_power_work_order 未删除（deleted_flag='0'）的工单数；时间口径 create_time；状态口径为业务 WorkStatusEnum 0..10（不混用 AI 粗粒度状态）。
+  definition: 统计周期内未删除的项目工单数；时间口径为工单创建时间；状态口径为工单状态字典（0–10），不混用 AI 粗粒度状态。
 - code: wo_budget_total
   name: 工单预算合计
   formula: sum(budget_total)
@@ -246,7 +334,7 @@ metrics:
   synonyms:
   - 工单预算总额
   owner: admin
-  definition: 统计周期内随州业务工单表 t_power_work_order 未删除工单的预算总额（budget_total 合计）；时间口径 create_time。
+  definition: 统计周期内未删除项目工单的预算总额合计；时间口径为创建时间；金额单位为元。
 - code: budget_amount_total
   name: 预算金额合计
   formula: sum(budget_amount)
@@ -265,7 +353,7 @@ metrics:
   - 预算合计
   - 预算金额
   owner: admin
-  definition: 统计年度内随州预算结果表 t_power_company_budget_result 未删除（deleted_flag=0）的预算金额合计（budget_amount）；时间口径 year。
+  definition: 统计年度内未删除的预算分配结果金额合计；时间口径为年度；金额单位为元。
 - code: ai_wo_count
   name: AI 工单数
   formula: count(id)
@@ -281,20 +369,112 @@ metrics:
   synonyms:
   - AI 镜像工单数
   owner: admin
-  definition: 统计年度内随州 AI 工单镜像表 ai_data.t_power_ai_work_order 的工单数；work_status 为粗粒度 0/2/3/NULL，该表无 deleted_flag、无 create_time；时间口径 year。
+  definition: 统计年度内 AI 口径工单数；状态为粗粒度口径，不与官方工单状态混用；时间口径为年度。
+- code: pending_acceptance_count
+  name: 待验收工单数
+  formula: count(id)
+  table: t_power_work_order
+  dimensions:
+  - power_company_id
+  - project_type
+  time_field: create_time
+  filters:
+  - field: deleted_flag
+    op: '='
+    value: '0'
+  - field: work_status
+    op: '='
+    value: '7'
+  unit: 个
+  synonyms:
+  - 待验收数
+  - 施工完成待验收数
+  owner: admin
+  definition: 统计周期内未删除项目工单中状态为“施工完成待验收(7)”的工单数；时间口径为创建时间。可按供电所或项目类型分组；工单没有县字段，县公司范围不能使用本指标。
+- code: accepted_count
+  name: 验收完成工单数
+  formula: count(id)
+  table: t_power_work_order
+  dimensions:
+  - power_company_id
+  - project_type
+  time_field: create_time
+  filters:
+  - field: deleted_flag
+    op: '='
+    value: '0'
+  - field: work_status
+    op: '='
+    value: '10'
+  unit: 个
+  synonyms:
+  - 验收完成数
+  owner: admin
+  definition: 统计周期内未删除项目工单中状态为“验收完成(10)”的工单数；时间口径为创建时间。可按供电所或项目类型分组；工单没有县字段，县公司范围不能使用本指标。
+- code: rejected_count
+  name: 已驳回工单数
+  formula: count(id)
+  table: t_power_work_order
+  dimensions:
+  - power_company_id
+  - project_type
+  time_field: create_time
+  filters:
+  - field: deleted_flag
+    op: '='
+    value: '0'
+  - field: work_status
+    op: '='
+    value: '4'
+  unit: 个
+  synonyms:
+  - 驳回工单数
+  owner: admin
+  definition: 统计周期内未删除项目工单中状态为“已驳回(4)”的工单数；时间口径为创建时间。可按供电所或项目类型分组；工单没有县字段，县公司范围不能使用本指标。
+- code: budget_allocation_total
+  name: 预算配置合计
+  formula: sum(total_budget)
+  table: t_power_company_budget_allocation
+  dimensions:
+  - county_company_id
+  time_field: year
+  filters:
+  - field: deleted_flag
+    op: '='
+    value: 0
+  unit: 元
+  synonyms:
+  - 县公司预算配置合计
+  owner: admin
+  definition: 统计年度内县公司预算配置总额；按年度统计；可按县公司分组；供电所范围不能使用本指标。
 docs:
-- id: 33
-  name: 随州工单管理流程与状态规则（校正版）
-  path: docs/07-使用与分析/2026-12-23-随州知识库校正版/随州工单管理流程与状态规则（校正版）.md
+- id: 93
+  name: 01 随州供电业务系统说明
+  path: docs/06-口径与数据/接入包/suizhou/docs/01-系统说明.md
   kind: process
-  description: 知识库 id=23「随州供电业务知识库（校正版）」，文档 id=33。以 PowerWorkOrderController/WorkStatusEnum 为准：改状态用 POST /api/power/workOrder/updateStatus（query id/workStatus）；状态 0..10 无“已处理”，演示映射到 6 施工中；7 会生成验收任务应避免；update 全量会清空成本明细。
-- id: 34
-  name: 随州工单接口说明（校正版）
-  path: docs/07-使用与分析/2026-12-23-随州知识库校正版/随州工单接口说明（校正版）.md
+  description: 业务文档；KB id=23，文档 id=93。随州供电业务系统说明与数据来源口径。
+- id: 94
+  name: 02 工单状态、审批与验收流程
+  path: docs/06-口径与数据/接入包/suizhou/docs/02-工单状态与审批验收流程.md
   kind: process
-  description: 知识库 id=23「随州供电业务知识库（校正版）」，文档 id=34。工单接口真实签名：POST /api/power/workOrder/get（query id，匿名可读）与 POST /api/power/workOrder/updateStatus（query id/workStatus，无 body）；不要用 update 改状态（会清空成本明细）。
-- id: 35
-  name: 随州工单与预算统计口径（校正版）
-  path: docs/07-使用与分析/2026-12-23-随州知识库校正版/随州工单与预算统计口径（校正版）.md
+  description: 业务文档；KB id=23，文档 id=94。工单状态、审批与验收流程。
+- id: 95
+  name: 03 数据口径与字典
+  path: docs/06-口径与数据/接入包/suizhou/docs/03-数据口径与字典.md
   kind: process
-  description: 知识库 id=23「随州供电业务知识库（校正版）」，文档 id=35。dlj_data 业务表（t_power_work_order 有 deleted_flag/create_time、状态 0..10）vs ai_data AI 表（t_power_ai_work_order 在 ai_data，无 deleted_flag/create_time，状态粗粒度 0/2/3/NULL）；dlj_data 中是旧镜像。预算执行口径 3/6/7/10 见该文档。
+  description: 业务文档；KB id=23，文档 id=95。数据来源、指标口径与字典。
+- id: 96
+  name: 04 权限与数据范围
+  path: docs/06-口径与数据/接入包/suizhou/docs/04-权限与数据范围.md
+  kind: process
+  description: 业务文档；KB id=23，文档 id=96。管理员与供电所/县公司数据范围。
+- id: 97
+  name: 05 示例：典型问法与答复
+  path: docs/06-口径与数据/接入包/suizhou/docs/05-示例.md
+  kind: process
+  description: 业务文档；KB id=23，文档 id=97。典型问法、工具选择与答复示例。
+- id: 98
+  name: 07 变更记录
+  path: docs/06-口径与数据/接入包/suizhou/docs/07-变更记录.md
+  kind: process
+  description: 业务文档；KB id=23，文档 id=98。随州业务文档与接入包变更记录。

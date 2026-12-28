@@ -9,9 +9,11 @@ import {
   ReloadOutlined,
 } from '@ant-design/icons'
 import dayjs from 'dayjs'
+import { Button } from 'antd'
 import { useAuth } from '../../store/auth'
 import {
   assistantApi,
+  type AssistantConfirmation,
   type AssistantConversation,
   type AssistantMessage,
   type AssistantSource,
@@ -83,7 +85,127 @@ function toolStatusText(t: AssistantToolCall): string {
   if (t.status === 'blocked') return '已拦截'
   if (t.status === 'failed') return '失败'
   if (t.status === 'done') return '完成'
+  if (t.status === 'confirmation_required') return '待确认'
+  if (t.status === 'cancelled') return '已取消'
+  if (t.status === 'unknown') return '结果未知'
+  if (t.status === 'readback_mismatch') return '回读不一致'
+  if (t.status === 'readback_failed') return '回读失败'
   return t.status || '未知'
+}
+
+const CONFIRM_STATUS_TEXT: Record<string, string> = {
+  pending: '待确认',
+  confirmed: '已确认',
+  cancelled: '已取消',
+  expired: '已过期',
+  used: '已使用',
+  forbidden: '无权操作',
+  missing: '已不存在',
+  unavailable: '不可用',
+}
+
+/** 确认卡里的值按人话展示（不吐原始 JSON）。 */
+function confirmValue(v: unknown): string {
+  if (v == null) return '—'
+  if (typeof v === 'string') return v
+  if (typeof v === 'number' || typeof v === 'boolean') return String(v)
+  if (Array.isArray(v)) return v.map(confirmValue).join('、')
+  if (typeof v === 'object') {
+    return Object.entries(v as Record<string, unknown>)
+      .map(([k, x]) => `${k}：${confirmValue(x)}`)
+      .join('；')
+  }
+  return String(v)
+}
+
+function confirmationId(c: AssistantConfirmation): string {
+  return String(c.confirm_id || c.id || '')
+}
+
+function ConfirmCard({
+  card,
+  busy,
+  error,
+  result,
+  resultShown,
+  onAction,
+}: {
+  card: AssistantConfirmation
+  busy?: 'confirm' | 'cancel'
+  error?: string
+  result?: { answer?: string; status?: string; ok?: boolean; messageId?: number }
+  resultShown?: boolean
+  onAction: (card: AssistantConfirmation, action: 'confirm' | 'cancel') => void
+}) {
+  const id = confirmationId(card)
+  const status = String(card.status || 'pending')
+  const fields = card.fields || []
+  return (
+    <div
+      className={`asst-confirm ${status}`}
+      data-testid="assistant-confirm-card"
+      data-card-id={id}
+      data-status={status}
+    >
+      <div className="asst-confirm-head">
+        <strong data-testid="assistant-confirm-title">{card.title || '待确认操作'}</strong>
+        <span className={`asst-confirm-status ${status}`} data-testid="assistant-confirm-status">
+          {CONFIRM_STATUS_TEXT[status] || status}
+        </span>
+      </div>
+      {fields.length > 0 && (
+        <dl className="asst-confirm-fields" data-testid="assistant-confirm-fields">
+          {fields.map((f, i) => (
+            <div className="asst-confirm-field" data-testid="assistant-confirm-field" key={`${f.label}-${i}`}>
+              <dt>{f.label}</dt>
+              <dd>{confirmValue(f.value)}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {card.note && (
+        <div className="asst-confirm-note" data-testid="assistant-confirm-note">
+          {card.note}
+        </div>
+      )}
+      {card.expires_at && (
+        <div className="asst-confirm-expire" data-testid="assistant-confirm-expire">
+          有效期至 {fmtDateTime(card.expires_at)}
+        </div>
+      )}
+      {status === 'pending' && (
+        <div className="asst-confirm-actions">
+          <Button
+            type="primary"
+            loading={busy === 'confirm'}
+            disabled={!!busy}
+            onClick={() => onAction(card, 'confirm')}
+            data-testid="assistant-confirm-ok"
+          >
+            确认
+          </Button>
+          <Button
+            loading={busy === 'cancel'}
+            disabled={!!busy}
+            onClick={() => onAction(card, 'cancel')}
+            data-testid="assistant-confirm-cancel"
+          >
+            取消
+          </Button>
+        </div>
+      )}
+      {error && (
+        <div className="asst-confirm-err" role="alert" data-testid="assistant-confirm-error">
+          {error}
+        </div>
+      )}
+      {!resultShown && result?.answer && (
+        <div className="asst-confirm-result" data-testid="assistant-confirm-result">
+          {result.answer}
+        </div>
+      )}
+    </div>
+  )
 }
 
 /** sources 里「有值才显示」的行。 */
@@ -92,7 +214,8 @@ function sourceRows(src: AssistantSource): Array<[string, string]> {
   const sysRaw = entityText(src.system)
   const sys = sysRaw ? SOURCE_SYSTEM[sysRaw] || sysRaw : ''
   if (sys) rows.push(['系统', sys])
-  if (src.tool) rows.push(['工具', String(src.tool)])
+  const toolLabel = entityText(src.business_name) || (src.tool ? String(src.tool) : '')
+  if (toolLabel) rows.push(['工具', toolLabel])
 
   const metricCode = entityText(src.metric)
   const metricName = entityText(src.metric_name)
@@ -127,7 +250,8 @@ function sourceRows(src: AssistantSource): Array<[string, string]> {
   } else if (scope && typeof scope === 'object') {
     const desc = entityText(scope.description)
     const mode = entityText(scope.mode)
-    const val = [desc, mode ? `mode=${mode}` : ''].filter(Boolean).join(' · ')
+    // 优先业务描述；没有描述时才退回范围标识，不拼 “mode=…” 技术串
+    const val = desc || mode
     if (val) rows.push(['数据范围', val])
   }
 
@@ -156,22 +280,114 @@ function sourceRows(src: AssistantSource): Array<[string, string]> {
   return rows
 }
 
-/** 回答里的 **粗体** 与 `行内代码`；其余按纯文本输出（不注入 HTML）。 */
-function RichText({ text }: { text: string }) {
+/** 回答里一行 **粗体** 与 `行内代码` 的渲染；其余按纯文本输出（不注入 HTML）。 */
+function inlineNodes(text: string): ReactNode[] {
   const parts = String(text || '').split(/(\*\*[^*\n]+\*\*|`[^`\n]+`)/g)
-  return (
-    <div className="msg-text asst-answer">
-      {parts.map((p, i) => {
-        if (p.length > 4 && p.startsWith('**') && p.endsWith('**')) {
-          return <strong key={i}>{p.slice(2, -2)}</strong>
+  return parts.map((p, i) => {
+    if (p.length > 4 && p.startsWith('**') && p.endsWith('**')) {
+      return <strong key={i}>{p.slice(2, -2)}</strong>
+    }
+    if (p.length > 2 && p.startsWith('`') && p.endsWith('`')) {
+      return <code key={i}>{p.slice(1, -1)}</code>
+    }
+    return <span key={i}>{p}</span>
+  })
+}
+
+/** 把一行管道表格拆成单元格（去掉首尾的 |，单元格去空白）。 */
+function splitTableRow(line: string): string[] {
+  let s = String(line || '').trim()
+  if (s.startsWith('|')) s = s.slice(1)
+  if (s.endsWith('|')) s = s.slice(0, -1)
+  return s.split('|').map((c) => c.trim())
+}
+
+/** Markdown 表格分隔行：|---|:---:|---:|（至少两列）。 */
+function isTableSeparator(line: string): boolean {
+  const cells = splitTableRow(line)
+  return cells.length >= 2 && cells.every((c) => /^:?-+:?$/.test(c))
+}
+
+function cellAlign(cell: string): 'left' | 'center' | 'right' | undefined {
+  const s = String(cell || '').trim()
+  const left = s.startsWith(':')
+  const right = s.endsWith(':')
+  if (left && right) return 'center'
+  if (right) return 'right'
+  if (left) return 'left'
+  return undefined
+}
+
+/**
+ * 回答里的 **粗体**、`行内代码` 与 Markdown pipe 表格；其余按纯文本输出（不注入 HTML）。
+ * 表格：连续的 `| ... |` 行 + 分隔行（`|---|` 或带对齐冒号）→ thead + tbody；
+ * 单元格里继续走 inlineNodes（粗体/行内代码）。
+ */
+function RichText({ text }: { text: string }) {
+  const lines = String(text || '').split(/\r?\n/)
+  const blocks: ReactNode[] = []
+  let buf: string[] = []
+  const flush = () => {
+    if (buf.length === 0) return
+    blocks.push(
+      <span key={`t-${blocks.length}`}>{inlineNodes(buf.join('\n'))}</span>
+    )
+    buf = []
+  }
+  for (let i = 0; i < lines.length; i++) {
+    const headerLine = lines[i]
+    if (headerLine.includes('|') && i + 1 < lines.length && isTableSeparator(lines[i + 1])) {
+      const headCells = splitTableRow(headerLine)
+      if (headCells.length >= 2) {
+        flush()
+        const seps = splitTableRow(lines[i + 1])
+        const aligns = seps.map(cellAlign)
+        const rows: string[][] = []
+        let j = i + 2
+        while (j < lines.length) {
+          const l = lines[j]
+          if (!l.trim() || !l.includes('|') || isTableSeparator(l)) break
+          rows.push(splitTableRow(l))
+          j++
         }
-        if (p.length > 2 && p.startsWith('`') && p.endsWith('`')) {
-          return <code key={i}>{p.slice(1, -1)}</code>
-        }
-        return <span key={i}>{p}</span>
-      })}
-    </div>
-  )
+        const cols = Math.max(headCells.length, seps.length, ...rows.map((r) => r.length))
+        const cellAt = (arr: string[], c: number) => arr[c] ?? ''
+        blocks.push(
+          <div className="asst-table-wrap" key={`tbl-${blocks.length}`}>
+            <table className="asst-md-table" data-testid="assistant-md-table">
+              <thead>
+                <tr>
+                  {Array.from({ length: cols }, (_, c) => (
+                    <th key={c} style={aligns[c] ? { textAlign: aligns[c] } : undefined}>
+                      {inlineNodes(cellAt(headCells, c))}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              {rows.length > 0 && (
+                <tbody>
+                  {rows.map((r, ri) => (
+                    <tr key={ri}>
+                      {Array.from({ length: cols }, (_, c) => (
+                        <td key={c} style={aligns[c] ? { textAlign: aligns[c] } : undefined}>
+                          {inlineNodes(cellAt(r, c))}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              )}
+            </table>
+          </div>
+        )
+        i = j - 1
+        continue
+      }
+    }
+    buf.push(headerLine)
+  }
+  flush()
+  return <div className="msg-text asst-answer">{blocks}</div>
 }
 
 function SourceList({ sources }: { sources?: AssistantSource[] }) {
@@ -196,22 +412,22 @@ function SourceList({ sources }: { sources?: AssistantSource[] }) {
   )
 }
 
-function ToolCalls({ calls }: { calls?: AssistantToolCall[] }) {
+function ToolCalls({ calls, cardIds }: { calls?: AssistantToolCall[]; cardIds?: Set<string> }) {
   const list = calls || []
   if (!list.length) return null
   const done = list.filter((t) => t.status === 'done').length
   const failed = list.filter((t) => t.status === 'failed').length
-  const blocked = list.filter((t) => t.status === 'blocked').length
-  const writeBlocked = list.filter((t) => t.blocked && t.confirmation_required)
+  const blocked = list.filter((t) => t.status === 'blocked' || t.status === 'confirmation_required').length
+  // 有确认卡的事件由卡片承接，不再重复显示带工具名/参数的拦截条
+  const writeBlocked = list.filter(
+    (t) => t.blocked && t.confirmation_required && !(t.confirmation_id && cardIds?.has(t.confirmation_id))
+  )
   return (
     <div className="asst-toolcall" data-testid="assistant-toolcalls">
       {writeBlocked.map((t, i) => (
         <div className="asst-blocked" data-testid="assistant-blocked" role="note" key={`b-${i}`}>
           <strong>写操作，需本人确认；本次未执行</strong>
-          <span className="asst-blocked-meta">
-            {t.tool}
-            {t.arguments && Object.keys(t.arguments).length ? ` · ${fmtArgs(t.arguments)}` : ''}
-          </span>
+          {t.message && <span>{t.message}</span>}
         </div>
       ))}
       <details className="asst-tools" data-testid="assistant-tool-details">
@@ -243,7 +459,7 @@ function ToolCalls({ calls }: { calls?: AssistantToolCall[] }) {
               {t.blocked && t.confirmation_required ? (
                 <div className="asst-tool-note blocked">写操作，需本人确认；本次未执行</div>
               ) : t.status === 'blocked' ? (
-                <div className="asst-tool-note blocked">该工具不在可用范围内（本版只读），本次未执行。</div>
+                <div className="asst-tool-note blocked">该工具当前不在可用范围内，本次未执行。</div>
               ) : t.status === 'failed' ? (
                 <div className="asst-tool-note failed">失败：{t.error || t.message || '工具调用失败'}</div>
               ) : t.message ? (
@@ -276,6 +492,12 @@ export default function AssistantPage() {
   const [sendError, setSendError] = useState('')
   const [notice, setNotice] = useState('')
   const [convsOpen, setConvsOpen] = useState(false)
+  const [cards, setCards] = useState<Record<string, AssistantConfirmation>>({})
+  const [cardBusy, setCardBusy] = useState<Record<string, 'confirm' | 'cancel' | undefined>>({})
+  const [cardErrors, setCardErrors] = useState<Record<string, string>>({})
+  const [cardResults, setCardResults] = useState<
+    Record<string, { answer?: string; status?: string; ok?: boolean; messageId?: number }>
+  >({})
 
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const taRef = useRef<HTMLTextAreaElement | null>(null)
@@ -384,6 +606,26 @@ export default function AssistantPage() {
           error: res.error,
         }
         setMsgs((prev) => [...prev, assistant])
+        const confs: AssistantConfirmation[] = []
+        if (Array.isArray(res.confirmations) && res.confirmations.length > 0) confs.push(...res.confirmations)
+        else if (res.confirmation) confs.push(res.confirmation)
+        if (confs.length > 0) {
+          setCards((prev) => {
+            const next = { ...prev }
+            for (const c of confs) {
+              const cardId = confirmationId(c)
+              if (!cardId) continue
+              next[cardId] = {
+                ...c,
+                id: c.id || cardId,
+                confirm_id: cardId,
+                conversation_id: c.conversation_id ?? res.conversation_id,
+                assistant_message_id: c.assistant_message_id ?? assistant.id,
+              }
+            }
+            return next
+          })
+        }
         if (cid == null) setActiveId(res.conversation_id)
         void refreshConversations()
       } catch (e: any) {
@@ -397,6 +639,64 @@ export default function AssistantPage() {
       }
     },
     [activeId, refreshConversations]
+  )
+
+  // BE-03：确认卡上的「确认 / 取消」
+  const actOnCard = useCallback(
+    async (card: AssistantConfirmation, action: 'confirm' | 'cancel') => {
+      const id = confirmationId(card)
+      if (!id || cardBusy[id]) return
+      setCardBusy((prev) => ({ ...prev, [id]: action }))
+      setCardErrors((prev) => {
+        const next = { ...prev }
+        delete next[id]
+        return next
+      })
+      try {
+        const res = action === 'confirm' ? await assistantApi.confirm(id) : await assistantApi.cancel(id)
+        const nextStatus = String(
+          res.confirmation?.status || (action === 'confirm' ? 'confirmed' : 'cancelled')
+        )
+        setCards((prev) =>
+          prev[id]
+            ? { ...prev, [id]: { ...prev[id], ...(res.confirmation || {}), status: nextStatus } }
+            : prev
+        )
+        setCardResults((prev) => ({
+          ...prev,
+          [id]: {
+            answer: res.answer,
+            status: res.status,
+            ok: res.ok,
+            messageId: res.assistant_message_id,
+          },
+        }))
+        const cid = res.conversation_id ?? card.conversation_id ?? activeId
+        if (cid != null) {
+          if (cid !== activeId) setActiveId(cid)
+          await loadMessages(cid)
+          void refreshConversations()
+        }
+      } catch (e: any) {
+        const code = String(e?.code || '')
+        const statusMap: Record<string, string> = {
+          ASSISTANT_CONFIRM_EXPIRED: 'expired',
+          ASSISTANT_CONFIRM_USED: 'used',
+          ASSISTANT_CONFIRM_CANCELLED: 'cancelled',
+          ASSISTANT_CONFIRM_FORBIDDEN: 'forbidden',
+          ASSISTANT_CONFIRM_NOT_FOUND: 'missing',
+          ASSISTANT_CONFIRM_UNAVAILABLE: 'unavailable',
+        }
+        const mapped = statusMap[code]
+        if (mapped) {
+          setCards((prev) => (prev[id] ? { ...prev, [id]: { ...prev[id], status: mapped } } : prev))
+        }
+        setCardErrors((prev) => ({ ...prev, [id]: e?.message || '操作失败，请稍后再试' }))
+      } finally {
+        setCardBusy((prev) => ({ ...prev, [id]: undefined }))
+      }
+    },
+    [activeId, cardBusy, loadMessages, refreshConversations]
   )
 
   // 首页入口带来的文字：首屏完成后自动发送一次（并清掉地址栏参数）；附件本版不支持，给提示
@@ -514,6 +814,10 @@ export default function AssistantPage() {
     const isLast = idx === msgs.length - 1
     const errorLike = st !== 'done'
     const retryable = isLast && errorLike
+    const attachedCards = Object.values(cards)
+      .filter((c) => c.assistant_message_id === m.id)
+      .sort((a, b) => String(a.created_at || '').localeCompare(String(b.created_at || '')))
+    const cardIds = new Set(attachedCards.map(confirmationId).filter(Boolean))
     nodes.push(
       <div
         className="msg assistant"
@@ -575,8 +879,28 @@ export default function AssistantPage() {
               )}
             </>
           )}
+          {attachedCards.length > 0 && (
+            <div className="asst-confirms" data-testid="assistant-confirms">
+              {attachedCards.map((c) => {
+                const cid = confirmationId(c)
+                const result = cardResults[cid]
+                const resultShown = result?.messageId != null && msgs.some((x) => x.id === result.messageId)
+                return (
+                  <ConfirmCard
+                    key={cid}
+                    card={c}
+                    busy={cardBusy[cid]}
+                    error={cardErrors[cid]}
+                    result={result}
+                    resultShown={resultShown}
+                    onAction={(card, action) => void actOnCard(card, action)}
+                  />
+                )
+              })}
+            </div>
+          )}
           <SourceList sources={m.sources} />
-          <ToolCalls calls={m.tool_calls} />
+          <ToolCalls calls={m.tool_calls} cardIds={cardIds} />
         </div>
       </div>
     )
@@ -635,7 +959,7 @@ export default function AssistantPage() {
         </Link>
         <div className="assistant-title-wrap">
           <h1>AI 助手</h1>
-          <p>查工单、查指标直接问；写操作本版只提示需本人确认，不会执行</p>
+          <p>查制度、查工单、查指标直接问；写操作会在你确认后执行</p>
         </div>
         <div className="assistant-head-actions">
           <button
@@ -683,7 +1007,7 @@ export default function AssistantPage() {
                 <div className="asst-empty" data-testid="assistant-empty">
                   <div className="asst-empty-mark">AI</div>
                   <h2>问点什么？</h2>
-                  <p>本版可以查随州工单、查指标口径；写操作只提示「需本人确认」，不会执行。</p>
+                  <p>可以查知识、查工单、查指标；写操作需要你在确认卡里确认后才会执行。</p>
                   <div className="asst-empty-examples">
                     {EXAMPLES.map((q) => (
                       <button

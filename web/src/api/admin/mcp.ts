@@ -13,6 +13,17 @@ export interface McpTool {
   safety?: string
   read_only?: boolean
   read_only_hint?: boolean
+  business_name?: string
+  enabled?: boolean
+  kind?: string
+  confirm?: boolean
+  configured?: boolean
+  mcp_description?: string
+  readback_tool?: string
+  readback_field?: string
+  readback_args?: Record<string, string>
+  readback_expect_arg?: string
+  last_called_at?: string | null
 }
 
 export interface McpResource {
@@ -28,11 +39,15 @@ export interface McpService {
   id?: number
   code: string
   name: string
+  description?: string
+  owner?: string
   endpoint: string
+  auth_mode?: string
   enabled: boolean
   tools: McpTool[]
   resources: McpResource[]
   tool_count: number
+  enabled_tool_count?: number
   resource_count: number
   last_discovery_at?: string | null
   last_error?: string
@@ -44,6 +59,47 @@ export interface McpRefreshResult {
   resources: McpResource[]
   server?: { name?: string; version?: string } | null
   resources_error?: string
+  diff?: { added?: string[]; changed?: string[]; removed?: string[] }
+}
+
+export interface McpServiceInput {
+  code: string
+  name: string
+  description?: string
+  owner?: string
+  endpoint: string
+  auth_mode: 'user_delegated' | 'none'
+  enabled?: boolean
+}
+
+export interface McpToolConfig {
+  service_code?: string
+  tool_name: string
+  name: string
+  business_name: string
+  description: string
+  kind: 'read' | 'write'
+  enabled: boolean
+  confirm: boolean
+  readback_tool: string
+  readback_field: string
+  readback_args?: Record<string, string>
+  readback_expect_arg?: string
+  last_called_at?: string | null
+  discovered?: boolean
+  title?: string
+  mcp_description?: string
+  inputSchema?: Record<string, unknown>
+  read_only_hint?: boolean | null
+}
+
+export interface McpToolConfigPatch {
+  business_name?: string
+  description?: string
+  kind?: 'read' | 'write'
+  enabled?: boolean
+  readback_tool?: string
+  readback_field?: string
 }
 
 export interface McpResourceRead {
@@ -66,14 +122,43 @@ function normalizeService(src: any): McpService {
     id: src?.id,
     code: String(src?.code ?? ''),
     name: String(src?.name ?? src?.code ?? ''),
+    description: String(src?.description ?? ''),
+    owner: String(src?.owner ?? ''),
     endpoint: String(src?.endpoint ?? ''),
+    auth_mode: String(src?.auth_mode ?? 'user_delegated'),
     enabled: !!src?.enabled,
     tools,
     resources,
     tool_count: Number(src?.tool_count ?? tools.length),
+    enabled_tool_count: Number(src?.enabled_tool_count ?? tools.filter((t) => t.enabled).length),
     resource_count: Number(src?.resource_count ?? resources.length),
     last_discovery_at: src?.last_discovery_at ?? null,
     last_error: String(src?.last_error ?? ''),
+  }
+}
+
+function normalizeToolConfig(src: any): McpToolConfig {
+  const name = String(src?.tool_name ?? src?.name ?? '')
+  const kind = src?.kind === 'read' ? 'read' : 'write'
+  return {
+    service_code: String(src?.service_code ?? ''),
+    tool_name: name,
+    name,
+    business_name: String(src?.business_name ?? src?.title ?? name),
+    description: String(src?.description ?? ''),
+    kind,
+    enabled: !!src?.enabled,
+    confirm: kind === 'write',
+    readback_tool: String(src?.readback_tool ?? ''),
+    readback_field: String(src?.readback_field ?? ''),
+    readback_args: src?.readback_args && typeof src.readback_args === 'object' ? src.readback_args : {},
+    readback_expect_arg: String(src?.readback_expect_arg ?? ''),
+    last_called_at: src?.last_called_at ?? null,
+    discovered: src?.discovered !== false,
+    title: String(src?.title ?? ''),
+    mcp_description: String(src?.mcp_description ?? ''),
+    inputSchema: src?.inputSchema && typeof src.inputSchema === 'object' ? src.inputSchema : {},
+    read_only_hint: src?.read_only_hint ?? null,
   }
 }
 
@@ -100,7 +185,48 @@ export async function refreshMcpService(code: string): Promise<McpRefreshResult>
     resources: asArray(r?.resources ?? service.resources),
     server: r?.server ?? null,
     resources_error: String(r?.resources_error ?? ''),
+    diff: r?.diff && typeof r.diff === 'object' ? r.diff : undefined,
   }
+}
+
+/** 新增 MCP 服务（BE-01）。 */
+export async function createMcpService(input: McpServiceInput): Promise<McpService> {
+  const r = await agentHttp.post<any, any>(`${BASE}/services`, input)
+  return normalizeService(r?.service ?? r)
+}
+
+/** 编辑 / 停用 / 启用 MCP 服务（BE-01）。 */
+export async function updateMcpService(
+  code: string,
+  patch: Partial<Omit<McpServiceInput, 'code'>>
+): Promise<McpService> {
+  const r = await agentHttp.put<any, any>(`${BASE}/services/${encodeURIComponent(code)}`, patch)
+  return normalizeService(r?.service ?? r)
+}
+
+/** 删除 MCP 服务及其工具配置（BE-01）。 */
+export async function deleteMcpService(code: string): Promise<void> {
+  await agentHttp.delete<any, any>(`${BASE}/services/${encodeURIComponent(code)}`)
+}
+
+/** 工具配置列表（含未启用、已消失的工具；BE-01）。 */
+export async function listMcpToolConfigs(code: string): Promise<McpToolConfig[]> {
+  const r = await agentHttp.get<any, any>(`${BASE}/services/${encodeURIComponent(code)}/tools`)
+  const items = Array.isArray(r?.items) ? r.items : Array.isArray(r) ? r : []
+  return items.map(normalizeToolConfig)
+}
+
+/** 编辑 / 启用一个工具配置（BE-01）；confirm 由 kind 决定，不传。 */
+export async function updateMcpToolConfig(
+  code: string,
+  toolName: string,
+  patch: McpToolConfigPatch
+): Promise<McpToolConfig> {
+  const r = await agentHttp.put<any, any>(
+    `${BASE}/services/${encodeURIComponent(code)}/tools/${encodeURIComponent(toolName)}`,
+    patch
+  )
+  return normalizeToolConfig(r?.tool ?? r)
 }
 
 function pickResource(raw: any, uri: string): McpResourceRead {

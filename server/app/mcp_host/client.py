@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
 """MCP 客户端（mcp 2.3.0 / Streamable HTTP）。
 
-- 每次连接都在 HTTP 头带 `Authorization: Bearer <当前用户随州 token>`；token 只在内存，
-  不写日志、不落库。
+- auth_mode=user_delegated 时每次连接都带当前用户自己的 `Authorization: Bearer <token>`；
+  token 只在内存，不写日志、不落库。auth_mode=none 时不发 Authorization 头。
 - 连接/初始化/列表/调用整体加硬超时（`asyncio.wait_for` + httpx 超时），失败抛 `McpHostError`。
 """
 from __future__ import annotations
@@ -152,8 +152,9 @@ def _norm_result(res: Any) -> dict:
 
 async def _with_session(endpoint: str, token: str, timeout: float, fn):
     async def _run():
+        headers = {'Authorization': 'Bearer ' + token} if token else {}
         http_client = create_mcp_http_client(
-            headers={'Authorization': 'Bearer ' + token},
+            headers=headers,
             timeout=httpx2.Timeout(connect=min(10.0, timeout), read=timeout,
                                    write=min(10.0, timeout), pool=5.0))
         async with http_client:

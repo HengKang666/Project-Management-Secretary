@@ -16,6 +16,9 @@ export interface AssistantConversation {
 
 export interface AssistantSource {
   tool?: string
+  tool_name?: string
+  business_name?: string
+  service_code?: string
   system?: string
   system_code?: string
   arguments?: Record<string, unknown>
@@ -44,10 +47,62 @@ export interface AssistantToolCall {
   status?: string
   blocked?: boolean
   confirmation_required?: boolean
+  confirmation_id?: string
+  service_code?: string
+  tool_name?: string
+  business_name?: string
+  kind?: string
   mcp_call_id?: number
   error?: string
   message?: string
   source?: AssistantSource
+}
+
+/** BE-03：写操作待确认卡（字段以实际返回为准）。 */
+export interface AssistantConfirmationField {
+  label: string
+  value: unknown
+}
+
+export interface AssistantConfirmation {
+  id: string
+  confirm_id?: string
+  conversation_id?: number
+  status: string
+  title?: string
+  fields?: AssistantConfirmationField[]
+  note?: string
+  expires_at?: string
+  created_at?: string
+  confirmed_at?: string | null
+  cancelled_at?: string | null
+  assistant_message_id?: number
+  service_name?: string
+  [key: string]: unknown
+}
+
+export interface AssistantConfirmResponse {
+  ok: boolean
+  confirm_id: string
+  status: string
+  execution_status?: string
+  confirmation_status?: string
+  conversation_id?: number
+  assistant_message_id?: number
+  answer?: string
+  confirmation?: AssistantConfirmation
+  error?: string
+}
+
+export interface AssistantCancelResponse {
+  ok: boolean
+  confirm_id: string
+  status: string
+  confirmation_status?: string
+  conversation_id?: number
+  assistant_message_id?: number
+  answer?: string
+  confirmation?: AssistantConfirmation
 }
 
 export interface AssistantMessage {
@@ -77,6 +132,8 @@ export interface AssistantTurnResponse {
   answer: string
   sources?: AssistantSource[]
   tool_calls?: AssistantToolCall[]
+  confirmation?: AssistantConfirmation | null
+  confirmations?: AssistantConfirmation[]
   model?: string
   steps?: number
   error?: AssistantErrorInfo
@@ -101,4 +158,14 @@ export const assistantApi = {
       '/api/office/assistant/turns',
       conversationId ? { message, conversation_id: conversationId } : { message }
     ),
+  /** BE-03：本人确认（一次性，未过期）。 */
+  confirm: (confirmId: string) =>
+    agentHttp.post<any, AssistantConfirmResponse>('/api/office/assistant/confirm', {
+      confirm_id: confirmId,
+    }),
+  /** BE-03：本人取消（不执行任何修改）。 */
+  cancel: (confirmId: string) =>
+    agentHttp.post<any, AssistantCancelResponse>('/api/office/assistant/cancel', {
+      confirm_id: confirmId,
+    }),
 }

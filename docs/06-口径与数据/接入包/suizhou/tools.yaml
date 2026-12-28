@@ -1,0 +1,699 @@
+# 随州供电业务系统 · 工具清单（接入包标准）
+# 依据：《接入包标准形式与智能体能力架构》§2.3
+# 技术 schema（参数名/类型/必填/enum）以 MCP 发现为准；本文件登记业务名、给助手的说明、
+# 参数业务含义、返回、确认/回读、幂等/可逆、权限、错误与示例。
+# 数据快照与验证日期：2026-12-27
+# 类别约定：查 = read，办 = write。
+
+version: "1.3"
+system: suizhou
+updated: "2026-12-27"
+verification_note: >
+  2026-12-27 已用标准 MCP 客户端验证 10 个工具、只读调用、权限/范围拒绝与写工具拒绝/同状态 no-op。
+  写工具的成功审批、3→6、6→7 未在真实业务数据执行（没有可安全还原的测试对象），需在测试环境按平台确认流程补测。
+
+tool_error_codes:
+  MCP_LOGIN_REQUIRED: "没有随州登录态或登录失效；平台侧在调用前返回，不返回业务数据。"
+  DATA_SCOPE_DENIED: "请求的工单、机构或数据不在当前用户的数据范围内。"
+
+tools:
+  - id: workorder_get
+    business_name: 工单详情
+    category: 查
+    assistant_description: |
+      做什么：按工单 id 返回工单业务摘要（编号、名称、状态、供电所/县公司、台区/线路、项目类型、预算、当前节点、申请人、时间）。
+      何时用：已知工单 id，想了解工单当前状态和关键信息；需要时附带流程历史（history）或验收记录（acceptance）。
+      何时不用：只知道名称/单位、不知道 id 时先用 workorder_search；查“待我审批”用 my_approvals；审批用 workorder_audit；不要把摘要当成“能不能批”的预校验。
+      限制：默认只返回摘要；不返回附件、图片、坐标、申请人编号或内部字段。流程历史/验收记录受随州设备归属范围限制，读不到时只在结果中标注不可用（historyUnavailable/acceptanceUnavailable），摘要仍返回。
+    parameters:
+      - field: id
+        type: integer
+        required: true
+        description: "工单 id（正整数）。"
+        example: 9998371
+      - field: include
+        type: array<string>
+        required: false
+        allowed: [history, acceptance]
+        default: null
+        description: "可选附加内容：history=流程历史，acceptance=验收记录；可多选，默认不返回。"
+        example: [history, acceptance]
+    returns:
+      shape: "workorder 对象；可选 history/acceptance 数组；读不到时出现 historyUnavailable/acceptanceUnavailable；末尾带 source、data_scope、data_cutoff、data_latest。"
+      key_fields:
+        - "workorder：id、workCode、workName、status、statusText、company、county、area、line、projectType、projectTypeText、budgetTotal、budgetEngineering、budgetMaterial、currentNode、applicantName、createTime、updateTime、flowState、planStartTime、planEndTime、actualStartTime、actualEndTime、publishedAt、source"
+        - "history[]：taskId、nodeName、taskStatus、taskStatusText、result、resultText、opinion、operatorName、approvalRound、time、source"
+        - "acceptance[]：recordId、nodeName、result、resultText、opinion、operatorName、approvalRound、operatedAt、source"
+        - "元数据：source、data_scope、data_cutoff、data_latest"
+      notes: "预算金额单位为元；budgetTotal 是工单自身预算，budgetEngineering/budgetMaterial 是工单预算中的施工/物料部分，不是年度预算分配结果。"
+    confirmation:
+      required: false
+    readback:
+      mode: none
+    idempotency: "可重复读取，不改变数据。"
+    reversibility: "不适用（只读）。"
+    who_can_use: "持有当前用户本人随州登录态的用户；管理员或工单在本人数据范围内的用户。"
+    data_scope: "管理员全量；其他人仅本供电所或本县公司及下辖范围；范围外工单拒绝，不返回内容。"
+    common_errors:
+      - code: MCP_LOGIN_REQUIRED
+        message: "需要随州登录：请先登录随州业务系统，再重试；本服务不返回匿名数据，也不使用管理员代操。"
+      - code: DATA_SCOPE_DENIED
+        message: "该工单不在当前用户的供电所数据范围内，拒绝访问。"
+      - message: "没有找到工单 <id>。请确认工单 id，或用 workorder_search 按名称/单位查找。"
+      - message: "id 必须是正整数。"
+    examples:
+      - ask: "查一下工单 9998371 的详情"
+        call: {tool: workorder_get, arguments: {id: 9998371}}
+        result: "返回工单 202609300001《龚家棚村4#台区消缺工程》，状态审核中，两水供电所，预算总额 48,359.35 元，当前节点县公司财务部审核；带数据来源、数据范围、数据截止与数据最新时间。"
+      - ask: "再看一下 9998371 的流程和验收"
+        call: {tool: workorder_get, arguments: {id: 9998371, include: [history, acceptance]}}
+        result: "返回摘要，并附流程历史（含已完成节点、当前待处理节点、审批人和时间）与验收记录（当前为空）；读不到流程/验收时只标注不可用，摘要不丢。"
+      - ask: "查一下 9998893 的流程历史"
+        call: {tool: workorder_get, arguments: {id: 9998893, include: [history]}}
+        result: "摘要正常返回；historyUnavailable 说明当前账号无权读取该工单流程记录（随州设备归属限制），不返回流程数据。"
+    last_verified: "2026-12-27"
+
+  - id: workorder_search
+    business_name: 查工单
+    category: 查
+    assistant_description: |
+      做什么：按名称关键词、状态 status（可多选）、项目类型、供电所/县公司、台区、线路、发布年份 publishYear 或创建时间查找工单，返回分页摘要（默认 10 条，最多 20 条）及 total、hasMore。
+      何时用：不知道工单 id，需要按业务条件找工单；想找“本单位的待验收工单”（用 status=["7"]）等范围列表。
+      何时不用：已知 id 用 workorder_get；找“待我审批”用 my_approvals；需要判断能否审批或办理审批时不要用搜索结果代替当前任务校验。
+      限制：可按状态 status 多选、按 publishYear 筛选年份（年份口径按创建时间，待业务确认）；查待验收用 status=["7"]；结果含 total，返回分页摘要。供电所/县公司、台区、线路都用业务名称，只会在本人数据范围内解析；名称不唯一时要求写全名。名称关键词只匹配工单名称，不按工单编号搜。不传任何筛选条件时默认查当前年份第一页，不是全量列表。
+    parameters:
+      - field: keyword
+        type: string
+        required: false
+        default: null
+        description: "工单名称关键词（不是工单编号）；最长 200 个字符。"
+        example: "电缆"
+      - field: status
+        type: array<integer>
+        required: false
+        allowed: [0, 1, 2, 3, 4, 5, 6, 7, 9, 10]
+        default: null
+        description: "工单状态，可多选：0 草稿、1 提交审核、2 审核中、3 审核通过待施工、4 已驳回、5 已取消、6 施工中、7 施工完成待验收、9 已修改待重新提交、10 验收完成。"
+        example: [7]
+      - field: projectType
+        type: integer
+        required: false
+        allowed: [1, 2]
+        default: null
+        description: "项目类型：1=项目申报，2=缺陷治理。"
+        example: 2
+      - field: company
+        type: string
+        required: false
+        default: null
+        description: "供电所或县公司名称（如“两水供电所”“曾都区供电公司”）；只匹配本人范围内的单位。"
+        example: "两水供电所"
+      - field: area
+        type: string
+        required: false
+        default: null
+        description: "台区名称（如“北郊办事处公变40244”）；在本人范围内解析。"
+        example: "北郊办事处公变40244"
+      - field: line
+        type: string
+        required: false
+        default: null
+        description: "线路名称（如“10kV两56两厥一回线”）；在本人范围内解析。"
+        example: "10kV两56两厥一回线"
+      - field: publishYear
+        type: integer
+        required: false
+        default: null
+        description: "发布年份（按工单创建时间，年份口径待业务确认），例如 2026；范围 1900–2100。"
+        example: 2026
+      - field: createTimeBegin
+        type: string
+        required: false
+        default: null
+        description: "创建日期起，YYYY-MM-DD，含当日。"
+        example: "2026-01-01"
+      - field: createTimeEnd
+        type: string
+        required: false
+        default: null
+        description: "创建日期止，YYYY-MM-DD，含当日；不能早于 createTimeBegin。"
+        example: "2026-12-31"
+      - field: page
+        type: integer
+        required: false
+        default: 1
+        minimum: 1
+        description: "页码，默认 1。"
+        example: 1
+      - field: pageSize
+        type: integer
+        required: false
+        default: 10
+        minimum: 1
+        maximum: 20
+        description: "每页条数，默认 10，最多 20。"
+        example: 10
+    returns:
+      shape: "items 摘要数组 + total、page、pageSize、hasMore；无结果时带 message；带 source、data_scope、data_cutoff、data_latest。"
+      key_fields:
+        - "items[]：id、workCode、workName、status、statusText、company、county、area、line、projectType、projectTypeText、budgetTotal、currentNode、applicantName、createTime、updateTime、source"
+        - "分页：total、page、pageSize、hasMore"
+        - "提示：note（默认年份或无筛选说明）、message（无结果时）"
+      notes: "每项是摘要，不含附件、图片、坐标、申请人编号和内部字段；列表只含本人数据范围内的工单。"
+    confirmation:
+      required: false
+    readback:
+      mode: none
+    idempotency: "可重复读取，不改变数据。"
+    reversibility: "不适用（只读）。"
+    who_can_use: "持有当前用户本人随州登录态的用户；管理员或工单在本人数据范围内的用户。"
+    data_scope: "管理员全量；其他人仅本供电所或本县公司及下辖范围；传入范围外的单位名称会被拒绝或不匹配。"
+    common_errors:
+      - code: MCP_LOGIN_REQUIRED
+        message: "需要随州登录：请先登录随州业务系统，再重试；本服务不返回匿名数据，也不使用管理员代操。"
+      - message: "没有找到你数据范围内的供电所或县公司：<名称>。可先用 station_lookup 查询本范围内的名称，再重试。"
+      - message: "台区/线路名称在本人范围内未找到或不唯一时拒绝；请核对名称或写全名。"
+      - message: "page 必须是大于等于 1；pageSize 必须是 1–20；createTimeBegin 不能晚于 createTimeEnd。"
+      - message: "没有符合条件的工单。可以放宽条件后重试。"
+    examples:
+      - ask: "查一下两水供电所的工单"
+        call: {tool: workorder_search, arguments: {company: "两水供电所", pageSize: 3}}
+        result: "返回本所工单摘要 items、total 和 hasMore；每项带状态、单位、台区/线路、预算和来源，只含本供电所范围。"
+      - ask: "查北郊办事处公变 40244 这个台区的工单"
+        call: {tool: workorder_search, arguments: {company: "两水供电所", area: "北郊办事处公变40244", pageSize: 3}}
+        result: "按台区名称解析后返回摘要列表；范围外的台区不会被解析。"
+      - ask: "查一下工单（不带条件）"
+        call: {tool: workorder_search, arguments: {}}
+        result: "默认查当前年份第一页；note 说明默认年份。两水供电所账号当时 total=21，带 data_scope 与数据范围；不是全量。"
+    last_verified: "2026-12-27"
+
+  - id: my_approvals
+    business_name: 我的待审批
+    category: 查
+    assistant_description: |
+      做什么：查看当前登录人名下当前可办的待审批任务（我的待办），返回 workOrderId、taskId、当前节点等，供后续审批使用。
+      何时用：用户问“我有哪些待审批/待我审批的工单/有多少待办”，或审批前需要取得当前任务 id。
+      何时不用：不要把它当成全库待审批列表，也不要把它当“今天新建的工单”；已分配给他人的任务、已办/已驳回任务不在其中。
+      限制：只返回本人节点角色匹配、申请人在本人部门子树内、尚未分配给具体办理人的当前任务；不按日期筛选，没有任务到期日；管理员也只能看到本人角色范围，不能看全局待办。
+    parameters:
+      - field: workOrderId
+        type: integer
+        required: false
+        default: null
+        description: "按工单 id 过滤；可选，正整数。"
+        example: 332
+      - field: workName
+        type: string
+        required: false
+        default: null
+        description: "按工单名称关键词过滤；最长 200 个字符。"
+        example: "电缆"
+      - field: taskStatus
+        type: integer
+        required: false
+        allowed: [0, 1]
+        default: null
+        description: "任务状态：0=待处理，1=处理中。"
+        example: 0
+      - field: page
+        type: integer
+        required: false
+        default: 1
+        minimum: 1
+        description: "页码，默认 1。"
+        example: 1
+      - field: pageSize
+        type: integer
+        required: false
+        default: 10
+        minimum: 1
+        maximum: 20
+        description: "每页条数，默认 10，最多 20。"
+        example: 2
+    returns:
+      shape: "items 摘要数组 + total、page、pageSize、hasMore、note；无结果时带 message；带 source、data_scope、data_cutoff、data_latest。"
+      key_fields:
+        - "items[]：workOrderId、workCode、workName、status、statusText、company、county、area、applicantName、taskId、taskStatus、taskStatusText、currentNode、budgetTotal、updatedAt、source"
+        - "分页：total、page、pageSize、hasMore"
+        - "note：只返回本人角色/申请人部门子树内、未分配的当前待办；不含已分配任务；不按日期筛选；不是全局待审批列表"
+      notes: "taskId 是后续 workorder_audit 的必需参数；每页默认 10、最多 20。县公司范围的待办汇总可能较慢，但不会返回全量待办。"
+    confirmation:
+      required: false
+    readback:
+      mode: none
+    idempotency: "可重复读取，不改变数据。"
+    reversibility: "不适用（只读）。"
+    who_can_use: "持有当前用户本人随州登录态的用户；只能看到本人角色/申请人部门范围内的任务。"
+    data_scope: "按当前用户角色、申请人部门子树、任务是否未分配及当前节点过滤；管理员也不是全局待办。"
+    common_errors:
+      - code: MCP_LOGIN_REQUIRED
+        message: "需要随州登录：请先登录随州业务系统，再重试；本服务不返回匿名数据，也不使用管理员代操。"
+      - message: "当前没有符合条件的待审批任务。"
+      - message: "随州业务系统响应超时，请稍后重试（本次未改数据）。"
+      - message: "page/pageSize 不合法。"
+    examples:
+      - ask: "我有哪些待审批？"
+        call: {tool: my_approvals, arguments: {}}
+        result: "两水供电所账号返回 items=[]、total=0、message=当前没有符合条件的待审批任务；note 说明不含已分配、不按日期、不是全局。"
+      - ask: "高新区供电中心待我审批的还有多少？"
+        call: {tool: my_approvals, arguments: {pageSize: 2}}
+        result: "高新区县公司账号（县公司财务部）返回 total=91、items 前 2 条（含工单 332、7210 的当前任务）、hasMore=true；data_scope 为高新区供电中心。"
+    last_verified: "2026-12-27"
+
+  - id: workorder_flow
+    business_name: 工单流程历史
+    category: 查
+    assistant_description: |
+      做什么：查看一张工单的完整流程历史：各审批轮次的节点、任务状态、审批结果、意见、办理人和时间。
+      何时用：判断当前节点、是否已审批/驳回、谁在什么时候办过，或回答“这张工单走到哪了”。
+      何时不用：查待审批列表用 my_approvals；获取当前可办任务 id 用 my_approvals；审批用 workorder_audit。
+      限制：随州对非全市账号还有设备归属范围校验；当前账号能看摘要但读不到流程历史时，工具会明确报“流程历史读取受限”，不返回流程数据。只读。
+    parameters:
+      - field: orderId
+        type: integer
+        required: true
+        description: "工单 id（正整数）。"
+        example: 9998371
+    returns:
+      shape: "workOrderId、workorder 摘要、items 流程数组、total；无流程时带 message；带 source、data_scope、data_cutoff、data_latest。"
+      key_fields:
+        - "workOrderId、workorder（摘要字段同 workorder_get 的 workorder）"
+        - "items[]：taskId、nodeName、taskStatus、taskStatusText、result、resultText、opinion、operatorName、approvalRound、time、source"
+        - "total、message（无流程任务时）"
+      notes: "流程记录包含所有审批轮次；按实际审批时间排序；不返回图片和附件。"
+    confirmation:
+      required: false
+    readback:
+      mode: none
+    idempotency: "可重复读取，不改变数据。"
+    reversibility: "不适用（只读）。"
+    who_can_use: "持有当前用户本人随州登录态的用户；管理员或工单在本人数据范围内的用户；非全市账号还要通过随州设备归属校验。"
+    data_scope: "先校验工单在本人数据范围内；流程历史还可能因设备归属校验受限，不满足时返回受限说明。"
+    common_errors:
+      - code: MCP_LOGIN_REQUIRED
+        message: "需要随州登录：请先登录随州业务系统，再重试；本服务不返回匿名数据，也不使用管理员代操。"
+      - code: DATA_SCOPE_DENIED
+        message: "该工单不在当前用户的供电所数据范围内，拒绝访问。"
+      - message: "流程历史读取受限：当前账号可以查看该工单摘要，但随州按设备归属范围未允许读取它的流程记录；未返回流程数据。"
+      - message: "orderId 必须是正整数。"
+      - message: "这张工单暂无流程任务记录。"
+    examples:
+      - ask: "工单 9998371 走到哪了？"
+        call: {tool: workorder_flow, arguments: {orderId: 9998371}}
+        result: "返回该工单各轮流程任务；当次可见供电所内部审核、营销部审核等已完成记录，以及县公司财务部审核的当前待处理任务，带办理人和时间。"
+      - ask: "9998893 的流程历史"
+        call: {tool: workorder_flow, arguments: {orderId: 9998893}}
+        result: "报“流程历史读取受限”：摘要可见但设备归属校验未允许读取流程记录；不返回流程数据。"
+    last_verified: "2026-12-27"
+
+  - id: station_lookup
+    business_name: 供电所/县公司查询
+    category: 查
+    assistant_description: |
+      做什么：按名称查询当前用户数据范围内的供电所和县公司，返回名称、id、所属县公司。
+      何时用：把“两水供电所/曾都区供电公司”等业务名称解析成 id；列出本范围内可选的供电所/县公司。
+      何时不用：不需要机构 id、只想查工单或指标时不要先用它；范围外单位不会出现，不要向它要全库名单。
+      限制：管理员可查全部；其他人只能查本人供电所，或本县公司及下辖供电所；不返回电话、地址等机构敏感信息。
+    parameters:
+      - field: query
+        type: string
+        required: false
+        default: null
+        description: "名称关键词（如“两水”“曾都”）；不传时列出本人范围内的全部单位。"
+        example: "两水"
+      - field: kind
+        type: string
+        required: false
+        allowed: [station, county]
+        default: null
+        description: "只查供电所（station）或只查县公司（county）。"
+        example: station
+    returns:
+      shape: "items 数组 + total、truncated；没有匹配时带 message；带 source、data_scope、data_cutoff、data_latest。"
+      key_fields:
+        - "items[]：type（station/county）、id、name、source；供电所另有 countyId、countyName"
+        - "total、truncated、message（无匹配时）"
+      notes: "最多返回前 100 个单位并标 truncated；本接口只返回单位目录，不返回工单或指标数据。"
+    confirmation:
+      required: false
+    readback:
+      mode: none
+    idempotency: "可重复读取，不改变数据。"
+    reversibility: "不适用（只读）。"
+    who_can_use: "持有当前用户本人随州登录态的用户；管理员或本供电所/本县公司范围用户。"
+    data_scope: "管理员全量；普通用户只看到本人供电所，或本人县公司及下辖供电所；范围外名称不会出现。"
+    common_errors:
+      - code: MCP_LOGIN_REQUIRED
+        message: "需要随州登录：请先登录随州业务系统，再重试；本服务不返回匿名数据，也不使用管理员代操。"
+      - message: "在本人数据范围内没有找到匹配的供电所/县公司。请检查名称或换一个关键词。"
+    examples:
+      - ask: "两水供电所在哪个县公司？"
+        call: {tool: station_lookup, arguments: {query: "两水"}}
+        result: "返回 type=station、id=42、name=两水供电所，所属县公司为曾都区供电公司。"
+      - ask: "高新区供电中心是哪个单位？"
+        call: {tool: station_lookup, arguments: {query: "高新"}}
+        result: "高新区账号返回 type=county、id=4、name=高新区供电中心；不列出其他县公司。"
+    last_verified: "2026-12-27"
+
+  - id: budget_execution_dashboard
+    business_name: 预算执行看板
+    category: 查
+    assistant_description: |
+      做什么：查询年度预算执行看板，返回年度汇总和下级县公司/供电所的执行明细（已按本人范围过滤）。
+      何时用：问“某年预算执行情况”“某县/某所预算和项目执行怎么样”，需要看板汇总与明细。
+      何时不用：问单个年度预算总额/配置合计指标时可用 query_metric；问各供电所分配结果明细在后续版本未开放，不要把本看板的执行明细当成预算分配结果工具；查具体工单用 workorder_search。
+      限制：机构和数据范围由随州按当前登录账号强制校验；范围外机构会被拒绝。明细最多显示前 20 项，更多时标 hasMore 并提示用机构参数缩小范围。
+    parameters:
+      - field: year
+        type: integer
+        required: false
+        default: null
+        description: "年度，如 2026；范围 1900–2100。"
+        example: 2026
+      - field: countyCompanyId
+        type: integer
+        required: false
+        default: null
+        description: "县公司 id；可先用 station_lookup 查。"
+        example: 4
+      - field: powerStationId
+        type: integer
+        required: false
+        default: null
+        description: "供电所 id；可先用 station_lookup 查。"
+        example: 42
+    returns:
+      shape: "year、summary、children、childrenTotal、hasMore；明细过多时带 note；带 source、data_scope、data_cutoff、data_latest。"
+      key_fields:
+        - "summary 与 children[]：id、name、budgetAmount、approvedCount、approvedAmount、completedCount、completedAmount、executingCount、marketingCount、marketingAmount、operationCount、operationAmount、executionRate；另有 *Wan 万元字段"
+        - "year、childrenTotal、hasMore、note（明细截断时）"
+      notes: "金额单位为元；*Wan 为万元。executionRate 是看板口径的执行率，不要另造公式；children 展示县公司或供电所层级，具体由请求范围和源看板决定。"
+    confirmation:
+      required: false
+    readback:
+      mode: none
+    idempotency: "可重复读取，不改变数据。"
+    reversibility: "不适用（只读）。"
+    who_can_use: "持有当前用户本人随州登录态的用户；管理员或本供电所/本县公司范围用户。"
+    data_scope: "管理员全量；普通用户按本人范围过滤；传范围外的县公司/供电所 id 会被拒绝。"
+    common_errors:
+      - code: MCP_LOGIN_REQUIRED
+        message: "需要随州登录：请先登录随州业务系统，再重试；本服务不返回匿名数据，也不使用管理员代操。"
+      - code: DATA_SCOPE_DENIED
+        message: "随州业务系统提示无权限：无权访问该机构或机构不存在。"
+      - message: "year 必须是 1900–2100 之间的整数；countyCompanyId/powerStationId 必须是正整数。"
+      - message: "预算看板暂时没有数据。请稍后重试。"
+    examples:
+      - ask: "看看两水供电所 2026 年预算执行情况"
+        call: {tool: budget_execution_dashboard, arguments: {year: 2026, powerStationId: 42}}
+        result: "两水供电所账号返回 2026 年 summary.budgetAmount=618,094.85 元、children 与 hasMore；data_scope 为两水供电所。"
+      - ask: "2026 年高新区预算执行怎么样？"
+        call: {tool: budget_execution_dashboard, arguments: {year: 2026, countyCompanyId: 4}}
+        result: "高新区账号返回 2026 年 summary.budgetAmount=2,000,000 元及明细；data_scope 为高新区供电中心。"
+      - ask: "看外县的预算执行"
+        call: {tool: budget_execution_dashboard, arguments: {year: 2026, countyCompanyId: 1}}
+        result: "范围外机构被拒绝：随州提示无权限/无权访问该机构；不返回数据。"
+    last_verified: "2026-12-27"
+
+  - id: query_metric
+    business_name: 指标查询
+    category: 查
+    assistant_description: |
+      做什么：按预定义指标编码查询指标值或按允许维度分组的结果；一次只查一个指标。
+      何时用：问“2026 年工单数/工单预算合计/预算金额合计/AI 工单数/待验收数/验收完成数/驳回数/预算配置合计”等固定口径，或按供电所、县公司等允许维度分组。
+      何时不用：不要用它算预算执行率、任意筛选或任意 SQL；要问四个已知指标时分别调用四次；预算执行看板用 budget_execution_dashboard；具体工单用 workorder_search。
+      限制：只接受包内 8 个指标和各自允许的维度；period 只接受 YYYY 或 YYYY-MM（年度指标只接受 YYYY）；无法按本人组织范围过滤的指标会明确拒绝，不回落全量。
+    parameters:
+      - field: metric
+        type: string
+        required: true
+        allowed: [wo_count, wo_budget_total, budget_amount_total, ai_wo_count, pending_acceptance_count, accepted_count, rejected_count, budget_allocation_total]
+        description: "指标编码；可用值见枚举，口径详见 data.yaml。"
+        example: wo_count
+      - field: period
+        type: string
+        required: false
+        default: null
+        description: "统计周期：YYYY 或 YYYY-MM；按年度统计的指标（预算金额合计、AI 工单数、预算配置合计）只支持 YYYY。"
+        example: "2026"
+      - field: dims
+        type: array<string>
+        required: false
+        default: null
+        description: "分组维度；必须是该指标在 data.yaml 中定义的维度，留空则返回单值。"
+        example: [work_status]
+    returns:
+      shape: "metric、metric_name、period、unit、definition、dimensions、rows、row_count；不分组时另有 value；带 source、data_scope、data_cutoff、data_latest。"
+      key_fields:
+        - "metric、metric_name、period、unit、definition"
+        - "dimensions、rows[]（维度字段 + value）、row_count、value（未分组时）"
+        - "source、data_scope、data_cutoff、data_latest"
+      notes: "值默认是数字；金额单位为元，工单/AI 指标单位为个。已知 2026 值见 data.yaml 的 metrics；不返回表名或内部 SQL 信息。"
+    confirmation:
+      required: false
+    readback:
+      mode: none
+    idempotency: "可重复读取，不改变数据。"
+    reversibility: "不适用（只读）。"
+    who_can_use: "持有当前用户本人随州登录态的用户；管理员或指标可按其组织字段过滤的用户。"
+    data_scope: "管理员全量；工单类指标可按供电所过滤，县公司用户因工单没有县字段会被拒绝；预算结果/AI 指标支持供电所和县公司；预算配置合计只支持县公司；无组织信息或指标无可用组织字段时拒绝。"
+    common_errors:
+      - code: MCP_LOGIN_REQUIRED
+        message: "需要随州登录：请先登录随州业务系统，再重试；本服务不返回匿名数据，也不使用管理员代操。"
+      - message: "不支持的指标：<编码>。可用指标：wo_count、wo_budget_total、budget_amount_total、ai_wo_count、pending_acceptance_count、accepted_count、rejected_count、budget_allocation_total。"
+      - message: "该指标不能按你的供电所/县公司数据范围查询（缺少可按该范围过滤的信息），已拒绝，不返回数据。"
+      - message: "period 格式不合法；按年度统计的指标只支持 YYYY；维度不在该指标允许范围内。"
+      - message: "当前账号没有组织信息或该指标没有可用组织字段；拒绝，不回落全量。"
+    examples:
+      - ask: "2026 年随州工单数是多少？"
+        call: {tool: query_metric, arguments: {metric: wo_count, period: "2026"}}
+        result: "管理员口径 2026 年工单数 value=1,225；已知值包含 6 条历史状态 -1（当前未剔除，待业务确认）；四个已知指标需分别查询。"
+      - ask: "2026 年两水供电所工单预算合计是多少？"
+        call: {tool: query_metric, arguments: {metric: wo_budget_total, period: "2026"}}
+        result: "两水供电所账号返回 value=626,985.76 元，data_scope 为两水供电所。"
+      - ask: "2026 年高新区预算配置合计是多少？"
+        call: {tool: query_metric, arguments: {metric: budget_allocation_total, period: "2026"}}
+        result: "高新区账号返回 value=2,000,000 元，data_scope 为高新区供电中心；供电所范围不能使用该指标。"
+    last_verified: "2026-12-27"
+
+  - id: station_line_loss
+    business_name: 供电所线损率
+    category: 查
+    assistant_description: |
+      做什么：按供电所名称查询年度线损率，或指定年月的当月线损率；返回数值、单位、售电量、来源和最近更新时间。
+      何时用：问“某供电所某年线损率/某年某月线损率/售电量”。
+      何时不用：不要用线损率与工单数、预算金额相加减或算预算执行；不要把年度累计线损率当某月月率；不要猜未发布月份的数值。
+      限制：只查本人供电所，或本人县公司下辖供电所；汇总表只有供电所名称，没有编号，名称匹配不上时拒绝/说明查不到。当月线损未发布时返回 found=false 并说明最近可用月份，不能当成 0。单位是百分比（%）。
+    parameters:
+      - field: station
+        type: string
+        required: true
+        description: "供电所名称（如“两水供电所”）；可先用 station_lookup 查。"
+        example: "两水供电所"
+      - field: year
+        type: integer
+        required: false
+        default: null
+        description: "年份，例如 2026；不传时取该供电所最近有数据的年份。"
+        example: 2026
+      - field: month
+        type: integer
+        required: false
+        minimum: 1
+        maximum: 12
+        default: null
+        description: "月份 1–12；传了查当月线损率，不传查年度线损率。"
+        example: 9
+    returns:
+      shape: "found、station、period、value、unit、valueText；有数据时带 salesVolume、salesVolumeUnit；无数据时带 message 与 latestAvailableMonth/latestAvailableYear；带 source、data_scope、data_cutoff、data_latest。"
+      key_fields:
+        - "found、station（name、county）、period（year、month、type）"
+        - "value（百分比数值）、unit（%）、valueText（如“2.22%”）、salesVolume、salesVolumeUnit（kWh）"
+        - "message、latestAvailableMonth、latestAvailableYear（未发布/查不到时）"
+        - "source（随州中台推送供电所汇总）、data_scope、data_cutoff、data_latest"
+      notes: "年度用年度汇总的 loss_rate；月度用当月汇总（summary_type=currentMonth）的 month_loss_rate，不能用 loss_rate 累计值代替；单位是 %。"
+    confirmation:
+      required: false
+    readback:
+      mode: none
+    idempotency: "可重复读取，不改变数据。"
+    reversibility: "不适用（只读）。"
+    who_can_use: "持有当前用户本人随州登录态的用户；管理员或供电所/县公司范围用户。"
+    data_scope: "管理员全量；普通用户仅本人供电所或本人县公司下辖供电所；范围外名称拒绝；按名称匹配、无编号兜底。"
+    common_errors:
+      - code: MCP_LOGIN_REQUIRED
+        message: "需要随州登录：请先登录随州业务系统，再重试；本服务不返回匿名数据，也不使用管理员代操。"
+      - message: "没有找到你数据范围内的供电所：<名称>。可先用 station_lookup 查询本范围内的名称，再重试。"
+      - message: "month 必须是 1–12；year 必须是 1900–2100；station 不能为空。"
+      - message: "该供电所某月/某年线损率暂无数据（found=false）；未发布不返回数值，不编造。"
+    examples:
+      - ask: "两水供电所 2026 年线损率是多少？"
+        call: {tool: station_line_loss, arguments: {station: "两水供电所", year: 2026}}
+        result: "found=true，value=2.22，unit=%，valueText=2.22%，年度售电量 313,117,400 kWh；来源为随州中台推送供电所汇总。"
+      - ask: "两水供电所 2026 年 9 月的当月线损率是多少？"
+        call: {tool: station_line_loss, arguments: {station: "两水供电所", year: 2026, month: 9}}
+        result: "found=true，value=2.14，unit=%，valueText=2.14%；这是当月线损率，不是累计值。"
+      - ask: "两水供电所 2026 年 10 月线损率呢？"
+        call: {tool: station_line_loss, arguments: {station: "两水供电所", year: 2026, month: 10}}
+        result: "found=false，value=null，message 说明该月月度线损率未发布；latestAvailableMonth=2026-09，不把累计值或 0 当10月月率。"
+    last_verified: "2026-12-27"
+
+  - id: workorder_audit
+    business_name: 审批工单
+    category: 办
+    assistant_description: |
+      做什么：对一张工单的一条当前待审批任务执行“通过”或“驳回”。一次一条，不批量、不代他人、不自动重试。
+      何时用：用户已从 my_approvals 取得当前待办的 workOrderId 和 taskId，并明确要办理通过/驳回；必须先展示确认卡，本人确认后才调用。
+      何时不用：不能用于验收节点、已办/已驳回/非当前轮次任务、已分配给他人的任务；不能代他人或用管理员身份代批；不能调用它来试探“能不能批”。
+      限制：调用前检查工单范围、流程进行中、当前节点/轮次/任务状态、是否本人任务；只处理当前节点、当前轮次、待处理或处理中的任务；通过、驳回都必须填写审批意见（必填，最多 500 字）；用户未给出审批意见时，先向用户追问，不替用户编造；驳回必须说明原因；没有“能不能批”的预校验接口，最终以提交审批时业务系统的校验结果为准；管理员也不能代替他人审批。一次一条、不批量、不代他人、不自动重试；写后由工具自身读回任务/工单状态与下一节点，返回 readbackOk，平台采用该结果记录。
+    parameters:
+      - field: workOrderId
+        type: integer
+        required: true
+        description: "工单编号"
+        meaning: "工单 id（正整数）。"
+        example: 332
+      - field: taskId
+        type: integer
+        required: true
+        description: "当前审批任务编号"
+        meaning: "正整数；先用「我的待审批」查到该工单的待办任务。"
+        example: 1595
+      - field: decision
+        type: string
+        required: true
+        allowed: [approve, reject]
+        enumDescriptions: ["通过", "驳回"]
+        description: "审批决定"
+        meaning: "approve=通过，reject=驳回；确认卡显示中文“通过/驳回”。"
+        example: approve
+      - field: opinion
+        type: string
+        required: true
+        max_length: 500
+        description: "审批意见"
+        meaning: "通过、驳回均必填（最多 500 字）；驳回写原因，通过也请填写，如“同意”。"
+        example: "同意"
+      - field: nextAssigneeId
+        type: integer
+        required: false
+        default: null
+        description: "下一节点办理人编号"
+        meaning: "可选；必须与下一节点办理人姓名同时提供；不传则下一节点仍为待领取。"
+        example: null
+      - field: nextAssigneeName
+        type: string
+        required: false
+        default: null
+        description: "下一节点办理人姓名"
+        meaning: "可选；必须与下一节点办理人编号同时提供；最长 50 个字符。"
+        example: null
+    returns:
+      shape: "changed、decision、workOrderId、taskId、opinion、nextAssigneeId、nextAssigneeName、before、after、readbackOk；异常/不一致时带 message；带 source、data_scope、data_cutoff、data_latest。"
+      key_fields:
+        - "changed（提交成功为 true）、decision、workOrderId、taskId、opinion、nextAssigneeId、nextAssigneeName"
+        - "before/after：workOrder（status、statusText、flowState、currentNode）、task（taskStatus、taskStatusText、result、resultText）"
+        - "readbackOk（工具提交后读回是否与预期一致）、message"
+      notes: "工具提交后自身读回任务/工单状态与下一节点，返回 readbackOk；平台回读配置为空时采用该结果记录。readbackOk=false 或回读异常时只能人工核对，不自动重试。"
+    confirmation:
+      required: true
+      can_disable: false
+      by: "当前登录人本人"
+      note: "先展示确认卡（工单、当前节点、当前任务、通过/驳回、意见、预计结果），本人确认后才调用；未确认不调用；管理员不能代批。"
+    readback:
+      mode: tool_self
+      platform_readback_config: "空：未配置 readback_tool/readback_field；平台采用该结果记录（工具返回的 readbackOk）。"
+      result_field: readbackOk
+      reads_back: "提交后工具自身重新读取工单状态/当前节点（流程/任务可读时也重读），通过应为任务完成并显示下一节点或流程完成，驳回应为任务驳回；返回 readbackOk，平台采用该结果记录。"
+      note: "不自动重试；readbackOk=false 或回读异常时由平台提示人工核对。"
+    idempotency: "不可重复：任务已办或不是当前任务时会被拒绝；不自动重试。"
+    reversibility: "不可逆：提交后不能由本工具撤回或改结果；驳回后需修改工单并重新提交进入新轮次。"
+    who_can_use: "当前登录人；须为任务当前节点的办理角色或该任务已分配给本人；管理员也不能代他人审批；工单须在本人数据范围内。"
+    data_scope: "管理员全量但只能办理本人当前任务；普通用户仅本人供电所/县公司范围；不能以管理员身份绕过节点角色、办理人或数据范围。"
+    common_errors:
+      - code: MCP_LOGIN_REQUIRED
+        message: "需要随州登录：请先登录随州业务系统，再重试；本服务不返回匿名数据，也不使用管理员代操。"
+      - message: "工单 <workOrderId> 下没有找到审批任务 <taskId>。请先用 my_approvals 获取当前待办，再重试；未修改任何数据。"
+      - message: "该审批任务当前状态不是待处理/处理中，不能重复审批；或该任务不是当前轮次/当前节点。请先用 my_approvals 查看最新待办；未修改任何数据。"
+      - message: "该审批任务已分配给其他办理人，不能用当前账号处理；或当前节点是验收节点，本工具不处理。未修改任何数据。"
+      - message: "审批意见必填，请先向用户确认意见；未修改任何数据。"
+      - message: "opinion 必填（通过/驳回均必填）；缺少时 MCP schema 先拒绝，不应生成确认卡；请先向用户追问意见。"
+      - message: "nextAssigneeId 和 nextAssigneeName 必须同时提供或同时不提供；decision 只能是 approve（通过）或 reject（驳回）。"
+      - code: DATA_SCOPE_DENIED
+        message: "该工单不在当前用户的供电所数据范围内，拒绝访问。"
+    examples:
+      - ask: "把工单 888091 审批通过，意见同意"
+        call: {tool: workorder_audit, arguments: {workOrderId: 888091, taskId: 1, decision: approve, opinion: "同意"}}
+        result: "两水供电所账号被拒绝：该工单不在当前用户的供电所数据范围内；未修改任何数据。"
+      - ask: "把工单 332 审批通过，不写意见"
+        call: {tool: workorder_audit, arguments: {workOrderId: 332, taskId: 1595, decision: approve}}
+        result: "MCP schema 校验先拒绝（opinion 必填），不生成确认卡；必须先向用户追问审批意见。"
+      - ask: "把县公司财务的这条待办审批通过"
+        call: {tool: workorder_audit, arguments: {workOrderId: "<从 my_approvals 取得>", taskId: "<从 my_approvals 取得>", decision: approve, opinion: "同意"}}
+        result: "先出确认卡并由本人确认，再调用；工具提交后读回当前工单/任务，返回 changed、before/after、readbackOk（可按平台配置采用）；不自动重试。"
+    last_verified: "2026-12-27"
+
+  - id: workorder_update_status
+    business_name: 登记施工进度
+    category: 办
+    assistant_description: |
+      做什么：登记施工进度：只允许把工单从“审核通过待施工(3)”改为“施工中(6)”，或从“施工中(6)”改为“施工完成待验收(7)”。
+      何时用：用户明确要开始施工或登记施工完成、且工单当前是 3 或 6 时；必须先出确认卡，本人确认才调用。
+      何时不用：不能把目标改成 3 或 10，不能回退、跳过或改回审批状态；7 不是验收完成，把工单改成验收完成(10) 不是本工具能做的，验收由独立的验收接口/验收角色办理，助手第一版不开放验收写；如用户要求改 10，要明确说明这些，不要调用本工具尝试；同状态时只返回未变更说明，不重复写。
+      限制：目标只接受 6 或 7，其他状态/回退/跳级一律拒绝；写后由平台回读 workorder_get 的目标状态；不改变预算和明细，不替代审批或验收。
+    parameters:
+      - field: id
+        type: integer
+        required: true
+        description: "工单 id（正整数）。"
+        example: 9997209
+      - field: workStatus
+        type: integer
+        required: true
+        allowed: [6, 7]
+        description: "目标状态：6=施工中（仅当前为 3 时），7=施工完成待验收（仅当前为 6 时）；本工具只用于登记施工进度（3→6、6→7），不能改成 3 或 10，不能回退或跳过。"
+        example: 7
+    returns:
+      shape: "changed、before、after、readbackOk；同状态或有异常时带 message；带 source、data_scope、data_cutoff、data_latest。"
+      key_fields:
+        - "changed（成功且回读一致为 true；同状态 no-op 为 false）"
+        - "before/after：workOrder.status、statusText、flowState、currentNode"
+        - "readbackOk（平台回读目标状态是否等于 workStatus）、message"
+      notes: "同状态返回 changed=false、readbackOk=true 且不调用修改；改成 7 后工单进入待验收，工具不执行验收。"
+    confirmation:
+      required: true
+      can_disable: false
+      by: "当前登录人本人"
+      note: "必须展示确认卡并由本人确认；目标只允许 6（3→6）或 7（6→7）；未确认不调用。"
+    readback:
+      mode: platform
+      readback_tool: workorder_get
+      readback_args: {id: id}
+      platform_readback_field: "status"
+      platform_expected_arg: workStatus
+      actual_mcp_field: "workorder.status"
+      note: "平台回读取工单详情 workorder.status（_field 递归查找），与写入参数 workStatus 的目标值比对：一致为 done，不一致为 readback_mismatch。"
+    idempotency: "同状态 no-op（不重复写）；不同状态迁移一次；不自动重试。"
+    reversibility: "本工具不提供回退或改回 3；7 只表示施工完成待验收，不等于验收完成；验收写不开放。"
+    who_can_use: "当前登录人；工单须在本人数据范围内；管理员也按范围处理，不能绕过审批/验收。"
+    data_scope: "管理员全量；普通用户仅本人供电所/县公司范围；范围外工单拒绝。"
+    common_errors:
+      - code: MCP_LOGIN_REQUIRED
+        message: "需要随州登录：请先登录随州业务系统，再重试；本服务不返回匿名数据，也不使用管理员代操。"
+      - message: "当前工单状态为“<状态>”；本工具只允许施工进度：3→6（审核通过待施工→施工中）或 6→7（施工中→施工完成待验收）；未修改任何数据。"
+      - message: "workStatus 只能是 6（施工中）或 7（施工完成待验收）；不能把目标改成 3 或 10，不能回退或跳过。"
+      - message: "不能把工单改成验收完成(10)：本工具只登记施工进度 3→6、6→7；验收由独立的验收接口/验收角色办理，助手第一版不开放验收写。"
+      - code: DATA_SCOPE_DENIED
+        message: "该工单不在当前用户的供电所数据范围内，拒绝访问。"
+      - message: "修改已提交但回读异常/回读不一致时，提示手工核对，不自动重试。"
+    examples:
+      - ask: "把工单 9997209 改成施工完成待验收"
+        call: {tool: workorder_update_status, arguments: {id: 9997209, workStatus: 7}}
+        result: "该工单当前已是 7：返回 changed=false、readbackOk=true，message 说明未调用修改。"
+      - ask: "把工单 9997209 改成施工中"
+        call: {tool: workorder_update_status, arguments: {id: 9997209, workStatus: 6}}
+        result: "当前为 7，不符合只允许 3→6 或 6→7 的规则；报错并说明只允许的流转，未修改任何数据。"
+      - ask: "这张审核通过的工单开始施工"
+        call: {tool: workorder_update_status, arguments: {id: "<当前状态为 3 的工单 id>", workStatus: 6}}
+        result: "先出确认卡并由本人确认，再调用；工具提交后返回 changed、before/after、readbackOk，平台用 workorder_get 回读目标状态；不自动重试。"
+    last_verified: "2026-12-27"

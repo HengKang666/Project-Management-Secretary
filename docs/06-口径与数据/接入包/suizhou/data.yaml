@@ -1,0 +1,579 @@
+# 随州供电业务系统 · 数据、字段与口径标准说明
+# 依据：《接入包标准形式与智能体能力架构》§2.4
+# 平台不直连业务库、不接受任意 SQL；数据由随州 MCP 服务按工具/白名单指标只读查询。
+# 本文件只写业务语言、表名与口径；不写连接地址、明文凭据、凭据引用值、源码路径或类名。
+# 快照日期：2026-12-27
+
+version: "1.3"
+system: suizhou
+updated: "2026-12-27"
+snapshot_date: "2026-12-27"
+snapshot_note: "表行数和 2026 年已知值均为 2026-12-27 数据快照；实际回答以查询时 MCP 工具返回为准。"
+
+connection:
+  type: mcp_internal_read_only
+  platform_direct_access: false
+  description: "平台不直连业务库；由随州 MCP 服务内部按预定义指标/只读查询执行，平台只调用 MCP 工具。"
+  address: "由随州 MCP 服务内部配置；本包不记录主机地址、端口或数据库连接串。"
+  credentials: "本包不写入明文凭据或凭据引用值；平台按当前用户随州登录态调用，MCP 服务内部只读权限不外露。"
+  sql_execution: "仅随州 MCP 服务内部执行预定义只读查询；不接受任意 SQL，不接受包外指标或维度。"
+  data_sources:
+    - name: "随州业务库"
+      database: "dlj_data"
+      role: "业务正本：工单、审批、验收、预算、组织与基础档案等"
+    - name: "随州 AI 镜像库"
+      database: "ai_data"
+      role: "AI/大屏镜像：仅用于 AI 口径查询，不作为业务正本"
+    - name: "中台推送汇总"
+      database: "dlj_data"
+      role: "线损、售电量等按年/月/所汇总；不是工单等业务交易正本"
+  update_frequency: "各表不同，见 tables[].update_frequency；中台推送汇总的具体频率待业务确认。"
+  data_freshness: "截至 2026-12-27：工单/审批最新 2026-11-17；预算结果最新 2026-12-03；线损年度汇总最近更新 2026-11-03；2026-12-27 当天没有新建工单/审批任务。"
+
+tables:
+  - name: dlj_data.t_power_work_order
+    business_name: 项目工单
+    source_type: 业务正本
+    purpose: "项目申报/缺陷治理工单正本；工单查询、审批/施工状态、当前节点和工单类指标来源。"
+    primary_key: id
+    time_fields: [create_time, update_time]
+    org_fields: [power_company_id]
+    org_note: "只有供电所字段（power_company_id，varchar）；工单没有县公司字段，县公司范围需要通过供电所归属推导。power_company_id 非空但找不到供电所的历史数据有 17 条，不要强行分摊。"
+    fixed_filter: "deleted_flag='0'（varchar）"
+    update_frequency: "业务操作发生时更新（以源系统写入为准）。"
+    latest_data: "2026-11-17"
+    snapshot: "2026-12-27：总 7,391 行；有效 5,696；2026 年有效 1,225（其中状态 -1 共 6 条）；逻辑删除 1,695。"
+    key_fields:
+      - {name: id, type: bigint, meaning: "工单主键。"}
+      - {name: work_code, type: varchar, meaning: "工单编号。"}
+      - {name: work_name, type: varchar, meaning: "工单名称；名称关键词只匹配此字段。"}
+      - {name: work_status, type: varchar, meaning: "工单状态；枚举见 work_status（0–10，另有历史 -1；没有 8）。"}
+      - {name: project_type, type: varchar, meaning: "项目类型业务口径：1=项目申报、2=缺陷治理；字典存在冲突，见 project_type 枚举说明。"}
+      - {name: power_company_id, type: varchar, meaning: "所属供电所 id；数据范围的主要组织字段。"}
+      - {name: power_area_id, type: varchar, meaning: "台区 id；搜索按台区名称解析。"}
+      - {name: power_line_id, type: varchar, meaning: "线路 id；搜索按线路名称解析。"}
+      - {name: budget_total, type: decimal, meaning: "工单预算总额（元）。"}
+      - {name: budget_engineering, type: decimal, meaning: "工单预算中的施工部分（元）。"}
+      - {name: budget_material, type: decimal, meaning: "工单预算中的物料部分（元）。"}
+      - {name: current_node_code, type: varchar, meaning: "当前审批节点代码；用于流程判断。"}
+      - {name: current_node_name, type: varchar, meaning: "当前审批节点名称；工具摘要中的 currentNode。"}
+      - {name: flow_status, type: int, meaning: "流程状态：0 草稿、1 进行中、2 已完成、3 已取消；与工单状态不是同一维度。"}
+      - {name: approval_round, type: int, meaning: "当前审批轮次。"}
+      - {name: applicant_name, type: varchar, meaning: "申请人姓名；工具只返回姓名，不返回编号/证件/联系方式。"}
+      - {name: create_time, type: datetime, meaning: "创建时间；工单类指标按此字段归年/月。"}
+      - {name: update_time, type: datetime, meaning: "最后更新时间。"}
+      - {name: deleted_flag, type: varchar, meaning: "逻辑删除：'0' 有效、'1' 删除。"}
+    sensitive_fields: [applicant_id, applicant_no, longitude, latitude, longitude_ai, location_info, attachment_video, attachment_file, ago_img, during_img, later_img, scheme_file, source_raw_json]
+    note: "有效工单中 power_area_id 找不到台区约 471 条；历史脏数据不要强行归属。工单预算与年度预算分配无 work_order_id 外键，不能直接相加减。"
+
+  - name: dlj_data.t_work_order_audit_task
+    business_name: 审批任务
+    source_type: 业务正本
+    purpose: "工单各审批节点的任务、办理人、审批结果与意见；我的待办和审批校验的来源。"
+    primary_key: id
+    time_fields: [create_time, update_time, operate_time]
+    org_fields: []
+    org_note: "审批任务表没有组织字段；如按组织统计，需要经 work_order_id 关联工单，当前指标不直接按组织发布。"
+    fixed_filter: "is_deleted=0"
+    update_frequency: "审批操作发生时更新。"
+    latest_data: "2026-11-17"
+    snapshot: "2026-12-27：总 2,605 行；is_deleted=0 2,575；待处理/处理中 585（全部未分配、全部 2026 年创建）；历史有 22 条找不到对应工单。"
+    key_fields:
+      - {name: id, type: bigint, meaning: "审批任务主键；即 my_approvals 返回的 taskId。"}
+      - {name: work_order_id, type: bigint, meaning: "所属工单 id。"}
+      - {name: node_code, type: varchar, meaning: "流程节点代码。"}
+      - {name: node_name, type: varchar, meaning: "流程节点名称。"}
+      - {name: node_order, type: int, meaning: "节点顺序。"}
+      - {name: task_status, type: int, meaning: "任务状态：0 待处理、1 处理中、2 已完成、3 已驳回。"}
+      - {name: result, type: int, meaning: "审批结果：0 通过、1 驳回；与验收的 result 0/1 语义不同。"}
+      - {name: opinion, type: varchar, meaning: "审批意见；通过/驳回均必填（最多 500 字），驳回时写原因。"}
+      - {name: assignee_id, type: bigint, meaning: "办理人 id；未分配为空。"}
+      - {name: assignee_name, type: varchar, meaning: "办理人/角色显示名。"}
+      - {name: operate_time, type: datetime, meaning: "办理时间。"}
+      - {name: approval_round, type: int, meaning: "审批轮次；当前任务按工单轮次和当前节点匹配。"}
+      - {name: is_deleted, type: tinyint, meaning: "逻辑删除：0 有效、1 删除。"}
+    sensitive_fields: [assignee_id]
+    note: "我的待办只取当前用户角色匹配、申请人部门子树内、未分配、当前轮次/节点的任务；管理员也没有全局待办。"
+
+  - name: dlj_data.t_work_order_flow_node
+    business_name: 流程节点配置
+    source_type: 配置
+    purpose: "审批/验收流程节点及角色配置；用于判断节点顺序、角色和验收节点。"
+    primary_key: id
+    time_fields: []
+    org_fields: []
+    org_note: "配置表，无业务组织字段。"
+    fixed_filter: "status=1 AND is_deleted=0"
+    update_frequency: "流程配置维护时更新。"
+    latest_data: "配置型；无业务数据日期。"
+    snapshot: "2026-12-27：总 9 行；status=1 且未删除 8 个节点；CITY_LEADER_APPROVAL（市公司领导审批）已逻辑删除。"
+    key_fields:
+      - {name: node_code, type: varchar, meaning: "节点代码，唯一。"}
+      - {name: node_name, type: varchar, meaning: "节点名称。"}
+      - {name: node_order, type: int, meaning: "节点顺序。"}
+      - {name: role_code, type: varchar, meaning: "负责角色代码。"}
+      - {name: role_name, type: varchar, meaning: "负责角色名称。"}
+      - {name: is_start, type: tinyint, meaning: "是否起始节点。"}
+      - {name: is_end, type: tinyint, meaning: "是否结束节点。"}
+      - {name: status, type: tinyint, meaning: "启用状态；1 启用。"}
+      - {name: is_deleted, type: tinyint, meaning: "逻辑删除：0 有效、1 删除。"}
+    active_nodes:
+      - {order: 1, code: DEFECT_RECORD, name: 缺陷录取, role: 录入人员, start: true}
+      - {order: 2, code: DEPT_REVIEW, name: 供电所内部审核, role: 所长}
+      - {order: 3, code: COUNTY_REVIEW, name: 县公司运检部审核, role: 县公司运检部}
+      - {order: 4, code: MARKETING_REVIEW, name: 营销部审核, role: 县公司营销部}
+      - {order: 5, code: COUNTY_FINANCE_REVIEW, name: 县公司财务部审核, role: 县公司财务部}
+      - {order: 6, code: CITY_FINANCE_REVIEW, name: 市公司财务部审核, role: 市公司财务部}
+      - {order: 8, code: COUNTY_ACCEPTANCE, name: 县公司运检部验收, role: 县公司运检部, end: true}
+      - {order: 9, code: MARKETING_ACCEPTANCE, name: 县公司营销部验收, role: 县公司营销部, end: true}
+    note: "配置共 9 行，当前启用 8 个（市公司领导审批节点已逻辑删除、不启用；市公司财务部审核仍启用但当前新流程不会走到）；当前新流程在县公司财务审核通过后结束，库中仍有 1 条市公司财务待处理任务（历史遗留），待业务确认。验收节点不走普通审批。"
+
+  - name: dlj_data.t_power_work_order_status
+    business_name: 工单状态流转历史
+    source_type: 业务正本
+    purpose: "工单状态流转历史；用于状态审计和流程核对。当前 10 个 MCP 工具不直接返回该表。"
+    primary_key: id
+    time_fields: [create_time]
+    org_fields: []
+    org_note: "表本身没有组织字段；需经 work_order_id 关联工单。"
+    fixed_filter: "is_deleted=0"
+    update_frequency: "状态流转发生时更新。"
+    latest_data: "2026-11-17"
+    snapshot: "2026-12-27：总 36,265 行；is_deleted=0 36,263。"
+    key_fields:
+      - {name: work_order_id, type: bigint, meaning: "工单 id。"}
+      - {name: work_status, type: tinyint, meaning: "当时的工单状态。"}
+      - {name: sort, type: int, meaning: "状态记录排序。"}
+      - {name: node_code, type: varchar, meaning: "关联节点代码。"}
+      - {name: audit_task_id, type: bigint, meaning: "关联审批任务 id。"}
+      - {name: remark, type: text, meaning: "状态备注/意见。"}
+      - {name: approval_round, type: int, meaning: "审批轮次。"}
+      - {name: create_time, type: datetime, meaning: "状态发生时间。"}
+      - {name: is_deleted, type: tinyint, meaning: "逻辑删除：0 有效、1 删除。"}
+
+  - name: dlj_data.t_work_order_acceptance
+    business_name: 验收记录
+    source_type: 业务正本
+    purpose: "工单验收记录；验收通过/不通过、意见、检查项和证据文件。"
+    primary_key: id
+    time_fields: [create_time, update_time, operate_time]
+    org_fields: []
+    org_note: "表本身没有组织字段；需经 work_order_id 关联工单。"
+    fixed_filter: "is_deleted=0"
+    update_frequency: "验收操作发生时更新。"
+    latest_data: "无数据（当前 0 行）。"
+    snapshot: "2026-12-27：0 行；验收任务 0；验收完成状态 10 的工单 0 条；待验收状态 7 的工单 2,620 条（2026 年 4 条）。"
+    key_fields:
+      - {name: work_order_id, type: bigint, meaning: "工单 id。"}
+      - {name: audit_task_id, type: bigint, meaning: "验收节点任务 id。"}
+      - {name: node_code, type: varchar, meaning: "验收节点代码。"}
+      - {name: node_name, type: varchar, meaning: "验收节点名称。"}
+      - {name: result, type: int, meaning: "验收结果：0 通过、1 不通过。"}
+      - {name: opinion, type: varchar, meaning: "验收意见。"}
+      - {name: operator_name, type: varchar, meaning: "验收办理人姓名。"}
+      - {name: operate_time, type: datetime, meaning: "验收时间。"}
+      - {name: is_deleted, type: tinyint, meaning: "逻辑删除：0 有效、1 删除。"}
+    sensitive_fields: [checklist_json, media_files, operator_id]
+    note: "验收写当前不开放；验收是独立接口，不能用普通审批或改状态代替。"
+
+  - name: dlj_data.t_power_company_budget_allocation
+    business_name: 县公司年度预算配置
+    source_type: 业务正本
+    purpose: "县公司年度预算配置总额；预算配置合计指标来源。"
+    primary_key: id
+    time_fields: [year, create_time, update_time]
+    org_fields: [county_company_id]
+    org_note: "只有县公司字段，没有供电所字段；供电所范围不能使用此指标。"
+    fixed_filter: "deleted_flag=0"
+    update_frequency: "年度预算配置/调整时更新。"
+    latest_data: "2026-11-04"
+    snapshot: "2026-12-27：4 行、有效 4 行，均为 2026 年；2026 年合计 27,500,000 元。"
+    key_fields:
+      - {name: county_company_id, type: bigint, meaning: "县公司 id。"}
+      - {name: year, type: varchar, meaning: "年度，如 2026。"}
+      - {name: total_budget, type: decimal, meaning: "预算配置总额（元）。"}
+      - {name: base_value, type: varchar, meaning: "配置基数信息（源系统字段）。"}
+      - {name: deleted_flag, type: tinyint, meaning: "逻辑删除：0 有效、1 删除。"}
+
+  - name: dlj_data.t_power_company_budget_result
+    business_name: 供电所预算分配结果
+    source_type: 业务正本
+    purpose: "县公司下达到供电所的年度预算分配结果；预算金额合计指标和预算执行看板来源。"
+    primary_key: id
+    time_fields: [year, create_time, update_time]
+    org_fields: [county_company_id, power_station_id]
+    org_note: "同时有县公司字段和供电所字段；可按县或按供电所过滤。"
+    fixed_filter: "deleted_flag=0"
+    update_frequency: "分配到供电所/预算调整时更新。"
+    latest_data: "2026-12-03"
+    snapshot: "2026-12-27：总 647 行；有效 139 行（含历史年度）；2026 年有效 47 行；2026 年合计 27,500,000 元。"
+    key_fields:
+      - {name: allocation_id, type: bigint, meaning: "县公司年度预算配置 id。"}
+      - {name: county_company_id, type: bigint, meaning: "县公司 id。"}
+      - {name: county_company_name, type: varchar, meaning: "县公司名称。"}
+      - {name: power_station_id, type: bigint, meaning: "供电所 id。"}
+      - {name: power_station_name, type: varchar, meaning: "供电所名称。"}
+      - {name: budget_amount, type: decimal, meaning: "分配给该供电所的预算金额（元）。"}
+      - {name: year, type: varchar, meaning: "年度，如 2026。"}
+      - {name: deleted_flag, type: tinyint, meaning: "逻辑删除：0 有效、1 删除。"}
+    note: "预算配置与预算分配结果是两套口径，当前 2026 年合计都等于 27,500,000 元，可互相校验但不要混用；预算结果与工单没有 work_order_id 外键，不能直接相加减算执行率。"
+
+  - name: dlj_data.t_power_company
+    business_name: 供电所档案
+    source_type: 业务正本
+    purpose: "供电所主数据；供电所名称→id 解析、所属县公司（parent_id）与数据范围依据。"
+    primary_key: id
+    time_fields: [create_time, update_time]
+    org_fields: [id, parent_id]
+    org_note: "id 是供电所 id；parent_id 指向县公司 t_power_supply_company.id。"
+    fixed_filter: "deleted_flag=0"
+    update_frequency: "组织主数据维护时更新。"
+    latest_data: "2026-11-17"
+    snapshot: "2026-12-27：47 行，均有效；分布在 4 个县公司下。"
+    key_fields:
+      - {name: id, type: bigint, meaning: "供电所 id。"}
+      - {name: name, type: varchar, meaning: "供电所名称。"}
+      - {name: parent_id, type: bigint, meaning: "所属县公司 id。"}
+      - {name: department_id, type: bigint, meaning: "对应部门 id。"}
+      - {name: status, type: tinyint, meaning: "状态。"}
+      - {name: deleted_flag, type: tinyint, meaning: "逻辑删除：0 有效、1 删除。"}
+    sensitive_fields: [phone, email, address, tencent_address, longitude]
+    note: "工具只返回供电所 id、名称、所属县公司，不返回电话、地址等联系方式。"
+
+  - name: dlj_data.t_power_supply_company
+    business_name: 县公司档案
+    source_type: 业务正本
+    purpose: "县公司主数据；县公司名称→id 解析和所属范围依据。"
+    primary_key: id
+    time_fields: [create_time, update_time]
+    org_fields: [id]
+    org_note: "id 是县公司 id；其下供电所由 t_power_company.parent_id 关联。"
+    fixed_filter: "deleted_flag=0"
+    update_frequency: "组织主数据维护时更新。"
+    latest_data: "2026-10-14"
+    snapshot: "2026-12-27：4 行，均有效（广水市供电公司、随县供电公司、曾都区供电公司、高新区供电中心）。"
+    key_fields:
+      - {name: id, type: bigint, meaning: "县公司 id。"}
+      - {name: name, type: varchar, meaning: "县公司名称。"}
+      - {name: department_id, type: bigint, meaning: "对应部门 id。"}
+      - {name: status, type: tinyint, meaning: "状态。"}
+      - {name: deleted_flag, type: tinyint, meaning: "逻辑删除：0 有效、1 删除。"}
+
+  - name: dlj_data.t_power_area
+    business_name: 台区档案
+    source_type: 业务正本
+    purpose: "台区名称、所属线路和供电所；workorder_search 按台区名称解析、用于范围校验。"
+    primary_key: id
+    time_fields: [create_time, update_time]
+    org_fields: [power_id, line_id]
+    org_note: "power_id 指向供电所；line_id 指向线路。"
+    fixed_filter: "deleted_flag=0"
+    update_frequency: "台区主数据维护时更新。"
+    latest_data: "2026-11-11"
+    snapshot: "2026-12-27：总 24,877 行；有效 20,389 行。台区类型实际有 0–4，字典只列 1–3，慎用类型分类。"
+    key_fields:
+      - {name: id, type: bigint, meaning: "台区 id。"}
+      - {name: area_code, type: varchar, meaning: "台区编号。"}
+      - {name: area_name, type: varchar, meaning: "台区名称。"}
+      - {name: area_type, type: tinyint, meaning: "台区类型；实际值有 0–4，字典口径待确认。"}
+      - {name: line_id, type: bigint, meaning: "所属线路 id。"}
+      - {name: power_id, type: bigint, meaning: "所属供电所 id。"}
+      - {name: deleted_flag, type: tinyint, meaning: "逻辑删除：0 有效、1 删除。"}
+    sensitive_fields: [install_address, users_address, install_longitude, users_longitude]
+    note: "台区类型实际值超出字典，慎用；工具只按名称解析和范围校验，不返回地址/坐标。"
+
+  - name: dlj_data.t_power_line
+    business_name: 线路档案
+    source_type: 业务正本
+    purpose: "线路名称、所属供电所和变电站；workorder_search 按线路名称解析、用于范围校验。"
+    primary_key: id
+    time_fields: [create_time, update_time]
+    org_fields: [power_id]
+    org_note: "power_id 指向供电所。"
+    fixed_filter: "deleted_flag=0"
+    update_frequency: "线路主数据维护时更新。"
+    latest_data: "2026-10-10"
+    snapshot: "2026-12-27：总 669 行；有效 654 行。"
+    key_fields:
+      - {name: id, type: bigint, meaning: "线路 id。"}
+      - {name: line_code, type: varchar, meaning: "线路编号。"}
+      - {name: line_name, type: varchar, meaning: "线路名称。"}
+      - {name: power_id, type: bigint, meaning: "所属供电所 id。"}
+      - {name: substation_id, type: bigint, meaning: "所属变电站 id。"}
+      - {name: voltage_level, type: varchar, meaning: "电压等级。"}
+      - {name: deleted_flag, type: tinyint, meaning: "逻辑删除：0 有效、1 删除。"}
+    sensitive_fields: [start_point_longitude, end_point_longitude]
+    note: "工具只按名称解析和范围校验，不返回坐标。"
+
+  - name: ai_data.t_power_ai_work_order
+    business_name: AI 工单镜像
+    source_type: AI 镜像
+    purpose: "AI/大屏查询使用的工单镜像；只用于 AI 工单数口径，不作为官方工单/审批/验收依据。"
+    primary_key: id
+    time_fields: [year]
+    org_fields: [county_company_id, power_station_id]
+    org_note: "同时有县公司字段和供电所字段。"
+    fixed_filter: "无（没有 deleted_flag、create_time；不能套用业务工单的删除/创建时间过滤）"
+    update_frequency: "同步/刷新写入（非交易、非实时正本）；无 create_time/update_time 字段。"
+    latest_data: "year=2026（无更新时间字段）"
+    snapshot: "2026-12-27：5,621 行；2026 年 AI 工单数 1,150；比有效业务工单 5,696 少 75。"
+    key_fields:
+      - {name: id, type: bigint, meaning: "AI 工单镜像 id（对应业务工单 id 口径）。"}
+      - {name: work_code, type: varchar, meaning: "工单编号。"}
+      - {name: work_name, type: varchar, meaning: "工单名称。"}
+      - {name: county_company_id, type: bigint, meaning: "县公司 id。"}
+      - {name: power_station_id, type: bigint, meaning: "供电所 id。"}
+      - {name: work_status, type: varchar, meaning: "AI 粗粒度状态（0/2/3/空），不要与业务 0–10 混用。"}
+      - {name: year, type: char, meaning: "年度，如 2026。"}
+      - {name: project_type_code, type: varchar, meaning: "项目类型代码。"}
+      - {name: total_budget, type: decimal, meaning: "工单预算金额（元）。"}
+    sensitive_fields: [before_imgs, after_imgs]
+    note: "AI 状态映射：业务 0/1/9→0，3/6/7→2（3→6 在 AI 表看不出变化），10→3，4/5→空；不能据此判断审批/施工进度。"
+
+  - name: dlj_data.t_power_push_station_year_summary
+    business_name: 供电所年度线损汇总
+    source_type: 中台推送汇总
+    purpose: "供电所年度线损率与售电量汇总；station_line_loss 年度查询来源。"
+    primary_key: id
+    time_fields: [stat_year, create_time, update_time]
+    org_fields: [station_name]
+    org_note: "只有供电所名称（文本），没有供电所编号；按名称匹配有同名/改名风险。"
+    fixed_filter: "deleted_flag=0"
+    update_frequency: "中台推送（定时），具体频率待业务确认。"
+    latest_data: "2026-11-03"
+    snapshot: "2026-12-27：47 行，均为 2026 年；两水供电所 2026 年 loss_rate=2.22%、sales_volume=313,117,400 kWh。"
+    key_fields:
+      - {name: stat_year, type: varchar, meaning: "年度，如 2026。"}
+      - {name: station_name, type: varchar, meaning: "供电所名称。"}
+      - {name: loss_rate, type: decimal, meaning: "年度线损率（百分比数值；2.22 表示 2.22%）。"}
+      - {name: sales_volume, type: decimal, meaning: "售电量（kWh）。"}
+      - {name: update_time, type: datetime, meaning: "源数据最近更新时间。"}
+      - {name: deleted_flag, type: tinyint, meaning: "逻辑删除：0 有效、1 删除。"}
+    note: "不是业务交易正本；不能与工单数、预算金额相加减或算预算执行。年度线损率不是某月月率。"
+
+  - name: dlj_data.t_power_push_station_month_summary
+    business_name: 供电所月度线损汇总
+    source_type: 中台推送汇总
+    purpose: "供电所月度线损率/累计线损率与售电量汇总；station_line_loss 月度查询来源。"
+    primary_key: id
+    time_fields: [stat_month, create_time, update_time]
+    org_fields: [station_name]
+    org_note: "只有供电所名称（文本），没有供电所编号；按名称匹配，匹配不上时应说明查不到。"
+    fixed_filter: "deleted_flag=0；当月线损查询另取 summary_type='currentMonth'"
+    update_frequency: "中台推送（定时），具体频率待业务确认。"
+    latest_data: "2026-11-11（stat_month 最大 202610）"
+    snapshot: "2026-12-27：2,051 行（currentMonth 1,017；upCurrentMonth 1,034）。2026-10 两水：currentMonth 行 loss_rate/month_loss_rate 为空、sales_volume=0；upCurrentMonth 行 loss_rate=2.22（本年累计）、month_loss_rate 为空。"
+    key_fields:
+      - {name: stat_month, type: char, meaning: "月份，yyyyMM。"}
+      - {name: summary_type, type: varchar, meaning: "口径：currentMonth=当月、upCurrentMonth=本年累计。"}
+      - {name: station_name, type: varchar, meaning: "供电所名称。"}
+      - {name: loss_rate, type: decimal, meaning: "累计/年度累计线损率（百分比数值），不能当某月月率。"}
+      - {name: month_loss_rate, type: decimal, meaning: "当月线损率（百分比数值）；当月查询只用它。"}
+      - {name: sales_volume, type: decimal, meaning: "售电量（kWh）。"}
+      - {name: update_time, type: datetime, meaning: "源数据最近更新时间。"}
+      - {name: deleted_flag, type: tinyint, meaning: "逻辑删除：0 有效、1 删除。"}
+    note: "某月/某口径没有数据时返回 found=false 并说明，不能当成 0。2026-10 当月线损未发布，最近可用月份为 2026-09。"
+
+enums:
+  work_status:
+    field: "t_power_work_order.work_status"
+    value_type: "业务状态 0–10；另有枚举外历史值 -1"
+    values:
+      - {code: 0, text: 草稿, meaning: "新建未提交。"}
+      - {code: 1, text: 提交审核, meaning: "草稿提交后进入审批流程。"}
+      - {code: 2, text: 审核中, meaning: "审批流程进行中。"}
+      - {code: 3, text: 审核通过待施工, meaning: "审批通过，等待施工。工具允许 3→6。"}
+      - {code: 4, text: 已驳回, meaning: "任一审批节点驳回。"}
+      - {code: 5, text: 已取消, meaning: "工单取消。"}
+      - {code: 6, text: 施工中, meaning: "施工开始；由 3 进入。工具允许 6→7。"}
+      - {code: 7, text: 施工完成待验收, meaning: "施工完成、待验收；进入 7 会生成验收任务；不是验收完成。"}
+      - {code: 9, text: 已修改待重新提交, meaning: "驳回后修改保存，等待重新提交。"}
+      - {code: 10, text: 验收完成, meaning: "验收通过后的最终状态；工具不提供改成 10。"}
+    notes: "没有 8，也没有“已处理”；“已处理”须先澄清是 6 还是 10。全库有效工单中状态 -1 共 102 条，其中 2026 年 6 条，已包含在 2026 年工单数 1,225 内；是否剔除待业务确认。状态 7/9 的字典文案与业务口径有差异，以业务口径为准，待业务确认。"
+  flow_status:
+    field: "t_power_work_order.flow_status"
+    values:
+      - {code: 0, text: 草稿}
+      - {code: 1, text: 进行中}
+      - {code: 2, text: 已完成}
+      - {code: 3, text: 已取消}
+    notes: "流程状态与工单状态是两个维度，不能互相推断；驳回后工单为 4、流程为 3 已取消。"
+  task_status:
+    field: "t_work_order_audit_task.task_status"
+    values:
+      - {code: 0, text: 待处理}
+      - {code: 1, text: 处理中}
+      - {code: 2, text: 已完成}
+      - {code: 3, text: 已驳回}
+    notes: "我的待办只包含 0/1 且未分配、当前轮次节点的任务。"
+  result:
+    field: "t_work_order_audit_task.result / t_work_order_acceptance.result"
+    values:
+      - {code: 0, meaning: "审批：通过；验收：通过"}
+      - {code: 1, meaning: "审批：驳回；验收：不通过"}
+    notes: "同一 result 字段在审批和验收中语义不同；审批任务中另有可能为空的未决/历史数据。"
+  project_type:
+    field: "t_power_work_order.project_type"
+    values:
+      - {code: 1, text: 项目申报}
+      - {code: 2, text: 缺陷治理}
+    notes: "业务口径为 1 项目申报/2 缺陷治理；字典中存在 1 机动式缺陷/2 储备式缺陷的冲突写法，以业务口径为准待业务确认。"
+  ai_work_status:
+    field: "ai_data.t_power_ai_work_order.work_status"
+    values:
+      - {code: "0", meaning: "业务 0/1/9 映射"}
+      - {code: "2", meaning: "业务 3/6/7 映射；3→6 在 AI 表看不出变化"}
+      - {code: "3", meaning: "业务 10 映射"}
+      - {code: "空", meaning: "业务 4/5 映射"}
+    notes: "粗粒度 AI 口径；不能用于审批、施工进度或验收判断。"
+  summary_type:
+    field: "t_power_push_station_month_summary.summary_type"
+    values:
+      - {code: currentMonth, text: 当月, meaning: "当月；当月线损率看 month_loss_rate，累计/年度累计看 loss_rate。"}
+      - {code: upCurrentMonth, text: 本年累计, meaning: "本年累计；线损率看 loss_rate，month_loss_rate 可能为空。"}
+    notes: "两类行不能混用；2026-10 两水的 currentMonth 行未发布，upCurrentMonth 的 2.22% 是本年累计，不是 10 月月率。"
+  deleted_flag:
+    field: "各表的 deleted_flag / is_deleted"
+    values:
+      - {code: "0", meaning: "有效"}
+      - {code: "1", meaning: "逻辑删除"}
+    notes: "工单表 deleted_flag 是 varchar，用 '0'/'1'；预算/组织等表多为 tinyint，用 0/1；审批任务、验收、状态历史用 is_deleted；AI 镜像和汇总表没有 deleted_flag。"
+
+metric_availability:
+  queryable_count: 8
+  published: [wo_count, wo_budget_total, budget_amount_total, ai_wo_count]
+  open_readonly_pending_business_publish: [pending_acceptance_count, accepted_count, rejected_count, budget_allocation_total]
+  note: "当前可查 8 个指标：4 个业务已发布口径（工单数、工单预算合计、预算金额合计、AI 工单数）+ 4 个已开放只读查询（待验收、验收完成、已驳回、预算配置合计）；后 4 个业务发布口径/命名与时间口径待业务确认。待审批数不在 8 个指标内：个人待办走 my_approvals，全库 585 只作背景。"
+
+metrics:
+  - code: wo_count
+    name: 工单数
+    definition: "统计年度内随州有效业务工单的数量；按工单创建时间归年，剔除逻辑删除；当前未剔除历史异常状态 -1。"
+    source_table: dlj_data.t_power_work_order
+    time_field: create_time
+    filters: ["deleted_flag='0'"]
+    dimensions: [work_status, power_company_id, project_type]
+    unit: 个
+    synonyms: [工单数量]
+    data_scope: [管理员, 供电所]
+    period: "YYYY 或 YYYY-MM"
+    value_2026: 1225
+    scope_note: "管理员全量；供电所用户按 power_company_id；县公司用户因工单没有县字段会被拒绝。"
+    note: "2026 年 1,225 条含 6 条历史状态 -1；当前未剔除，待业务确认。"
+  - code: wo_budget_total
+    name: 工单预算合计
+    definition: "统计年度内有效业务工单的工单预算总额合计；按创建时间归年，剔除逻辑删除。"
+    source_table: dlj_data.t_power_work_order
+    time_field: create_time
+    filters: ["deleted_flag='0'"]
+    dimensions: [work_status, power_company_id, project_type]
+    unit: 元
+    synonyms: [工单预算总额]
+    data_scope: [管理员, 供电所]
+    period: "YYYY 或 YYYY-MM"
+    value_2026: 38576592.35
+    scope_note: "管理员全量；供电所按 power_company_id；县公司拒绝。"
+    note: "与年度预算分配结果不是同一套金额；当前未按状态剔除 -1。"
+  - code: budget_amount_total
+    name: 预算金额合计
+    definition: "统计年度内预算分配结果（县公司下达到供电所的预算金额）合计；按年度统计，剔除逻辑删除。"
+    source_table: dlj_data.t_power_company_budget_result
+    time_field: year
+    filters: ["deleted_flag=0"]
+    dimensions: [county_company_id, power_station_id, county_company_name]
+    unit: 元
+    synonyms: [预算合计, 预算金额]
+    data_scope: [管理员, 供电所, 县公司]
+    period: "YYYY"
+    value_2026: 27500000
+    scope_note: "管理员全量；供电所按 power_station_id；县公司按 county_company_id；不支持的维度拒绝。"
+    note: "2026 年有效 47 行；与预算配置合计当前同为 27,500,000 元，可互相校验但不要混用。"
+  - code: ai_wo_count
+    name: AI 工单数
+    definition: "统计年度内 AI 工单镜像表的工单数；按年度统计；仅作 AI 口径展示。"
+    source_table: ai_data.t_power_ai_work_order
+    time_field: year
+    filters: []
+    dimensions: [work_status, county_company_id, power_station_id, work_type]
+    unit: 个
+    synonyms: [AI 镜像工单数]
+    data_scope: [管理员, 供电所, 县公司]
+    period: "YYYY"
+    value_2026: 1150
+    scope_note: "管理员全量；供电所按 power_station_id；县公司按 county_company_id。"
+    note: "AI 镜像不等于官方工单数；AI 状态粗粒度 0/2/3/空，不要用来判断审批/施工进度。"
+  - code: pending_acceptance_count
+    name: 待验收工单数
+    definition: "统计年度内有效业务工单中状态为 7（施工完成，待验收）的工单数；按创建时间归年。"
+    source_table: dlj_data.t_power_work_order
+    time_field: create_time
+    filters: ["deleted_flag='0'", "work_status='7'"]
+    dimensions: [power_company_id, project_type]
+    unit: 个
+    synonyms: [待验收数, 施工完成待验收数]
+    data_scope: [管理员, 供电所]
+    period: "YYYY 或 YYYY-MM"
+    value_2026: 4
+    all_years_value: 2620
+    scope_note: "管理员全量；供电所按 power_company_id；县公司拒绝。"
+    note: "2026 年 4 条；全部年份当前 2,620 条。待验收不是待审批；创建时间口径的待验收统计待业务确认。已开放只读查询（业务发布口径/命名与时间口径待业务确认）。"
+  - code: accepted_count
+    name: 验收完成工单数
+    definition: "统计年度内有效业务工单中状态为 10（验收完成）的工单数；按创建时间归年。"
+    source_table: dlj_data.t_power_work_order
+    time_field: create_time
+    filters: ["deleted_flag='0'", "work_status='10'"]
+    dimensions: [power_company_id, project_type]
+    unit: 个
+    synonyms: [验收完成数]
+    data_scope: [管理员, 供电所]
+    period: "YYYY 或 YYYY-MM"
+    value_2026: 0
+    scope_note: "管理员全量；供电所按 power_company_id；县公司拒绝。"
+    note: "当前验收记录 0 条、验收任务 0 条，与状态数据一致。已开放只读查询（业务发布口径/命名与时间口径待业务确认）。"
+  - code: rejected_count
+    name: 已驳回工单数
+    definition: "统计年度内有效业务工单中状态为 4（已驳回）的工单数；按创建时间归年。"
+    source_table: dlj_data.t_power_work_order
+    time_field: create_time
+    filters: ["deleted_flag='0'", "work_status='4'"]
+    dimensions: [power_company_id, project_type]
+    unit: 个
+    synonyms: [驳回工单数]
+    data_scope: [管理员, 供电所]
+    period: "YYYY 或 YYYY-MM"
+    value_2026: 24
+    scope_note: "管理员全量；供电所按 power_company_id；县公司拒绝。"
+    note: "24 条全部为 2026 年；“流程状态=3 已取消”（109 条，含取消）是另一口径，不能混用。已开放只读查询（业务发布口径/命名与时间口径待业务确认）。"
+  - code: budget_allocation_total
+    name: 预算配置合计
+    definition: "统计年度内县公司预算配置总额合计（有效配置）；按年度统计，只能按县公司过滤。"
+    source_table: dlj_data.t_power_company_budget_allocation
+    time_field: year
+    filters: ["deleted_flag=0"]
+    dimensions: [county_company_id]
+    unit: 元
+    synonyms: [县公司预算配置合计]
+    data_scope: [管理员, 县公司]
+    period: "YYYY"
+    value_2026: 27500000
+    scope_note: "管理员全量；县公司按 county_company_id；供电所没有可用组织字段，拒绝。"
+    note: "2026 年 4 个县公司合计 27,500,000 元；与预算金额合计（分配结果）当前一致。已开放只读查询（业务发布口径/命名与时间口径待业务确认）。"
+
+constraints:
+  - "平台不直连业务库，不接受任意 SQL、JOIN、筛选或包外指标/维度；只通过 MCP 工具和 data.yaml 中的 8 个指标访问。"
+  - "指标只接受 data.yaml 定义的指标及其 dimensions；period 只接受 YYYY 或 YYYY-MM，按年度统计的指标只接受 YYYY。"
+  - "结果必须带 source（数据来源）、data_scope（数据范围）、data_cutoff（数据截止）和 data_latest（数据最新）；列表另带 total/page/pageSize/hasMore。"
+  - "写工具不改变本文件；写操作以 tools.yaml 的确认/回读和当前 MCP 服务为准；验收写、预算调剂、结算台账、主数据写当前不开放。"
+  - "不返回申请人/办理人的电话、证件号、联系方式、附件、图片、坐标、内部 id 等敏感或内部字段；工具只返回业务摘要。"
+  - "不编造数据：查不到/未发布/无权限时返回 found=false、message 或业务拒绝；不把 0 当成未发布，不把累计值当当月值。"
+  - "有效工单有 17 条找不到供电所、471 条找不到台区、审批任务有 22 条找不到工单；这些记录不能强行分摊到某个组织，按组织统计时可能落在未知/无法归属。"
+  - "工单状态有一批历史 -1（全库 102 条，2026 年 6 条）；当前工单指标未剔除，业务确认前不要自行过滤或解释为其他状态。"
+  - "数据口径与 2026 年已知值按 2026-12-27 快照；实时回答以查询时工具返回为准，快照变化不单独说明时仍要标数据时间。"
+
+pending_confirmations:
+  - "历史异常状态 -1 是否从工单数/工单预算合计等指标中剔除（当前未剔除；2026 年 6 条含在 1,225 内）。"
+  - "项目类型字典冲突：业务口径 1=项目申报/2=缺陷治理，字典另有 1=机动式缺陷/2=储备式缺陷，以哪套为准。"
+  - "待验收、验收完成、已驳回、预算配置合计 4 个已开放只读指标的业务发布口径/命名与时间口径（待验收/验收完成/已驳回按创建时间还是当前在库状态）；待审批数不在当前 8 个可查指标内，个人待办走 my_approvals，全库 585 只作背景。"
+  - "线损率单位（当前按百分比 %）、年度与月度/累计口径的使用约定；中台年度/月度汇总更新频率与数据截止日；市公司财务部审核节点是否保留、市公司领导审批（已逻辑删除）是否清理、1 条市公司财务遗留待办的处理。"
+  - "工单/审批数据最新到 2026-11-17 的原因（业务暂停或同步/采集问题）；‘今天待审批’的产品定义与是否需要任务级日期筛选。"

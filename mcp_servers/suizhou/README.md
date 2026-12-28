@@ -1,7 +1,10 @@
-# 随州供电业务系统 MCP 服务（示例）
+# 随州供电业务系统 MCP（MCP-V2）
 
-把随州后台 REST、只读业务库（数据包）与随州文档包成标准 MCP 服务（Streamable HTTP）。
-本目录独立于 `server/`、`web/`；平台只通过 MCP 访问随州，不直连业务库。
+随州供电业务系统的业务助手。把“查工单、我的待审批、流程历史、预算/指标、线损、单笔审批、施工进度”等业务动作做成少量工具，而不是把每个后端接口直接暴露给模型。
+
+- 传输：Streamable HTTP，SDK 默认路径 `/mcp`；默认监听 `http://127.0.0.1:8310/mcp`。
+- 只依赖本目录文件；平台/前端不需要连接随州业务库。
+- 工具说明、工具结果与 `suizhou://package`、`suizhou://dict/*`、`suizhou://metrics` 资源不包含接口路径、内部表名、连接信息、凭据或登录信息；`suizhou://docs/{id}` 读取现有业务文档原文。
 
 ## 启动
 
@@ -10,123 +13,96 @@ cd D:\秘书智能体\mcp_servers\suizhou
 py -X utf8 server.py
 ```
 
-- 默认监听：`http://127.0.0.1:8310/mcp`（Streamable HTTP；路径用 SDK 默认 `/mcp`）。
-- 端口/地址覆盖：`MCP_SUIZHOU_PORT`（默认 `8310`）、`MCP_SUIZHOU_HOST`（默认 `127.0.0.1`）。
-- 随州接口地址：默认取 `package.yaml` 的 `connections.api.base_url`（`http://127.0.0.1:11999`），
-  可用环境变量 `SUIZHOU_BASE_URL` 覆盖。
+- 端口/地址：`MCP_SUIZHOU_PORT`（默认 8310）、`MCP_SUIZHOU_HOST`（默认 127.0.0.1）。
+- 随州接口地址：取 `package.yaml` 的 `connections.api.base_url`（默认 11999），可用 `SUIZHOU_BASE_URL` 覆盖。
 - 依赖：
 
 ```powershell
 py -m pip install -r requirements.txt
 ```
 
-（本机当前已验证版本：mcp 2.3.0、PyYAML、httpx、PyMySQL、psycopg 3、cryptography、pydantic 2。）
+本机已验证：Python 3.12、mcp 2.3.0、PyYAML、httpx、PyMySQL、psycopg 3、cryptography、pydantic 2。
 
-## 工具（首批 4 个）
+## 工具面（10 个）
 
-| 工具 | 动作 | 读/写 | 参数 |
-|---|---|---|---|
-| `workorder_get` | `POST /api/power/workOrder/get?id=...` | 只读 | `id: int`（必填） |
-| `workorder_update_status` | `POST /api/power/workOrder/updateStatus?id=...&workStatus=...` | 写 | `id: int`、`workStatus: int`（必填） |
-| `budget_execution_dashboard` | `GET /api/power/budgetExecution/dashboard` | 只读 | `year?`、`countyCompanyId?`、`powerStationId?`（int） |
-| `query_metric` | 数据包口径只读查 MySQL `dlj_data`/`ai_data` | 只读 | `metric: str`（必填）、`period?`（`YYYY`/`YYYY-MM`）、`dims?`（`str[]`） |
+### 读（8 个）
 
-- 写工具注解：`readOnlyHint=false, destructiveHint=true, idempotentHint=false`；
-  读工具 `readOnlyHint=true`。注解只作提示，平台对非只读工具一律走本人确认闸门。
-- **4 个工具都要求当前用户有效的随州登录态**：平台调用必须带 `Authorization: Bearer <当前用户的随州 token>`；
-  无 token、随州登录失效或 `loginInfo` 查不到用户时，统一明确返回「需要随州登录」，**不返回任何数据**（不再匿名返回全量）。
-- `workorder_update_status` 只接受 `workStatus` ∈ {0,1,2,3,4,5,6,7,9,10}（业务枚举；没有“已处理”，6=施工中；7 会生成验收任务）。
-  写工具**必须**由当前用户 token 调用，本服务不保存、不使用任何管理员 token 代操作；
-  调写接口前会先只读读取工单并按当前用户范围校验对象，不在范围内或无法确认时拒绝，不调用 updateStatus。
-- `budget_execution_dashboard` 用本人 token 调随州接口；数据范围由随州接口按当前登录账号强制过滤
-  （管理员全量；县公司/供电所按本人范围），传入本人范围外的 `countyCompanyId`/`powerStationId` 会被随州拒绝。
+| 工具 | 用途 | 关键参数 |
+|---|---|---|
+| `workorder_get` | 工单摘要；可按需带流程历史/验收记录 | `id`（必填）、`include`（`history`、`acceptance` 可多选） |
+| `workorder_search` | 按名称、状态、项目类型、供电所/县公司、台区、线路、年份、创建时间找工单 | `keyword`、`status[]`、`projectType`、`company`、`area`、`line`、`publishYear`、`createTimeBegin/End`、`page`、`pageSize`（默认 10，最多 20） |
+| `my_approvals` | 当前登录人的“我的待审批” | `workOrderId`、`workName`、`taskStatus`（0/1）、`page`、`pageSize` |
+| `workorder_flow` | 一张工单的完整审批流程历史 | `orderId`（必填） |
+| `station_lookup` | 按名称查本范围内的供电所/县公司（名称→id） | `query`、`kind`（`station`/`county`） |
+| `budget_execution_dashboard` | 年度预算执行看板（汇总 + 明细） | `year`、`countyCompanyId`、`powerStationId` |
+| `query_metric` | 预定义指标查询（不支持任意查询/筛选） | `metric`（枚举）、`period`、`dims` |
+| `station_line_loss` | 供电所年度/当月线损率（%） | `station`（必填）、`year`、`month`（1–12） |
 
-### 数据范围（MCP-04）
+要点：
 
-- 身份与范围来自 `GET /api/login/getLoginInfo`（每次工具调用前校验）：
-  - `administratorFlag=true` → 管理员，可全量；
-  - 非管理员：优先 `powerCompanyId`（供电所），其次 `powerSupplyCompanyId`（县公司/供电公司）。
-- `workorder_get`：管理员可读任意工单；非管理员校验工单 `powerCompanyId`：
-  供电所范围要求 `powerCompanyId = 本人 powerCompanyId`；县公司范围要求该供电所在 `dlj_data.t_power_company.parent_id = 本人 powerSupplyCompanyId`。
-  不在范围、工单缺所属供电所、无法确认组织关系、本人没有组织信息 → 中文拒绝，**不返回工单内容、不回落到全量**。
-- `workorder_update_status`：同 `workorder_get` 的范围校验作为写前检查；不在范围/无组织信息直接拒绝，不调用写接口。
-- `query_metric`：管理员全量；非管理员按指标表的 `org_fields` 加 `=` 过滤（供电所优先，其次县公司）；
-  指标表缺少对应组织字段（例如县公司用户查只有供电所字段的工单表）、本人无组织信息 → 明确拒绝，**不回落全量**；
-  返回的 `data_scope` 如实带 mode/user/id/filter 说明。
-- `budget_execution_dashboard`：本人 token 转发；随州侧 `BigScreenScope` 按账号范围过滤，范围外机构参数被拒绝（本服务不再额外放宽）。
-- 无 token / `loginInfo` 失效或出错：4 个工具都只返回「需要随州登录」错误，无任何业务数据。
+- 所有工具都要求当前用户先登录随州业务系统。平台调用必须携带**当前用户自己的**随州登录态；无登录态、失效或查不到当前用户时统一拒绝，不返回数据。本服务不保存、不使用管理员 token 代操作。
+- 数据范围：管理员（随州 `administratorFlag`）为全部；其他人只能看本人供电所（优先）或本人县公司及下辖供电所。没有组织信息、或某数据集/指标无法按本人范围过滤时拒绝，**不回落全量**。
+- `workorder_get` 默认只返回摘要（编号、名称、状态+中文、供电所/县公司、台区/线路、项目类型、预算、当前节点、时间等），不含 72 字段、附件、图片、坐标等。需要流程或验收时用 `include`。
+- 流程历史和验收记录在随州侧还有额外的设备归属校验：当前账号能看摘要但读不到流程/验收时，`workorder_get` 返回摘要并标注 `historyUnavailable`/`acceptanceUnavailable`；`workorder_flow` 返回清晰的受限说明。这属于源系统限制，不是把数据回落给无权账号。
+- `workorder_search` 的组织条件用**业务名称**，服务端在本范围内解析；只会匹配本人范围内的单位。不传任何条件时默认查当前年份第一页（避免一次拉全量），结果里会注明。名称关键词只匹配工单名称，不按工单编号搜索。
+- `my_approvals` 只返回本人节点角色匹配、申请人在本人部门子树内、且尚未分配给具体办理人的当前待办；不含已分配任务；不按日期筛选，也不是全局待审批列表。工单名称可用 `workName` 过滤。
+- `station_line_loss` 年度值取供电所年度汇总；`month` 取当月线损率（`month_loss_rate`，单位 %），不是累计值。未发布的月份返回 `found=false` 并说明最近可用月份。查不到不会编造。
+- 业务数据集与指标口径见资源；`query_metric` 可用的 8 个指标：
+  - 原有：`wo_count`、`wo_budget_total`、`budget_amount_total`、`ai_wo_count`
+  - 新增：`pending_acceptance_count`、`accepted_count`、`rejected_count`、`budget_allocation_total`
+  - 2026 年参考值（管理员口径，2026-12-27 核对）：1,225 / 38,576,592.35 / 27,500,000 / 1,150 / 4 / 0 / 24 / 27,500,000。
+- 指标范围规则：工单类指标可按供电所过滤，不能按县公司过滤（工单没有县字段）；`budget_allocation_total` 只能按县公司过滤；不满足时拒绝。
 
-### `query_metric`
+### 写（2 个，只有平台完成本人确认后才调用）
 
-- 只接受 `package.yaml` 里定义好的 4 个指标：`wo_count`、`wo_budget_total`、`budget_amount_total`、`ai_wo_count`；
-  只接受指标定义内的 `dimensions`；**不接受任意 SQL**。公式只支持数据包里出现的 `count/sum/avg/min/max(字段)` 形式。
-- 查询在 MySQL **只读事务**（`START TRANSACTION READ ONLY`）内执行，SQL 由数据包口径拼装、参数化绑定。
-- `period`：不传则不限时间；`YYYY` 或 `YYYY-MM`；`year` 年度口径的指标只支持 `YYYY`。
-- 返回包含：`system`（`{code,name}`）、`metric`、`metric_name`、`period`、`unit`、`data_cutoff`（本次查询时间，ISO）、
-  `data_latest`（源表时间字段最大值）、`data_time_field`、`data_scope`、`rows`/`row_count`，无分组时另有 `value`。
-- `data_scope`：
-  - 必须携带有效随州登录态；无 token / `loginInfo` 失效或出错 → 返回「需要随州登录」，不返回数据。
-  - 管理员（`administratorFlag=true`）→ `mode=all`，全部数据。
-  - 有 `powerCompanyId` → `mode=station`，按供电所字段过滤
-    （工单表 `power_company_id`、预算/AI 表 `power_station_id`）。
-  - 只有 `powerSupplyCompanyId` → `mode=county`，按县字段过滤
-    （`county_company_id`；只有预算/AI 表有该字段，工单表没有 → 直接拒绝，不返回不受限数据）。
-  - 既非管理员也没有组织信息 → 直接拒绝；任何情况都不再回落到全量。
-- 首批指标的已知 2026 值（只读直查已核对）：`wo_count=1225`、`wo_budget_total=38576592.35`、
-  `budget_amount_total=27500000.00`、`ai_wo_count=1150`。
+| 工具 | 动作 | 允许范围 |
+|---|---|---|
+| `workorder_audit` | 单笔审批通过/驳回 | 只处理当前节点、当前轮次、待处理/处理中的当前任务；一次一条；不批量、不代他人、不自动重试；验收节点不可用 |
+| `workorder_update_status` | 登记施工进度 | 只允许 3→6（审核通过待施工→施工中）或 6→7（施工中→施工完成待验收）；同状态 no-op；其他一律拒绝 |
+
+- `workorder_audit` 参数：`workOrderId`、`taskId`、`decision`（`approve`/`reject`）、`opinion`（驳回必填）、可选 `nextAssigneeId` + `nextAssigneeName`（必须同时提供）。服务端始终使用当前登录用户，不发送 `userId`，不提供代办/批量。
+- `workorder_update_status` 参数：`id`、`workStatus`（仅 6 或 7）。7 只表示施工完成待验收，**不是验收完成**；本服务不提供验收写工具，也不提供 7→10。验收按业务流程由验收人处理。
+- 两个写工具写前做可做的校验（工单范围、任务/当前节点/轮次/验收节点、状态迁移等），写后读回并返回摘要；“已提交但回读异常”不会自动重试。
+- 不开放：全量工单更新、新增/删除、批量审批、预算调剂（源系统缺少所需迁移）、结算导入、主数据/模板/成本/中台同步写、验收写（v1.1 再开）。
 
 ## 资源
 
-- `suizhou://package`：数据包摘要（连接脱敏、数据集、口径、接口、文档、工具、数据范围说明；不含任何凭证明文）。
-- `suizhou://docs/{id}`：随州三份校正版文档，`id` = `33` / `34` / `35`；读取 `package.yaml` 中 `docs[].path`
-  指向的 Markdown 文件（相对项目根 `D:\秘书智能体`）。
+- `suizhou://package`：业务包摘要（系统、数据集业务名、指标、文档、工具；**不含** host/port/db、API 方法/路径、`credential_ref`、内部表名）。
+- `suizhou://dict/work-status`：工单状态字典及施工进度/验收提示。
+- `suizhou://metrics`：8 个指标的编码、名称、单位、口径、维度、周期、范围支持，以及线损查询说明。
+- `suizhou://docs/{id}`：随州业务知识库（KB id=23）的 6 篇业务文档：87 系统说明、88 工单状态/审批与验收流程、89 数据口径与字典、90 权限与数据范围、91 典型问法与答复示例、92 变更记录。
+- 资源读取不需要登录态；工具调用需要。
 
 ## 身份与凭证
 
-- 工具调用时，HTTP 请求头 `Authorization: Bearer <token>` 会**原样**转发给随州接口（4 个工具都强制要求有效登录态，
-  先调 `GET /api/login/getLoginInfo` 校验并取范围）；不打印、不落盘 token。
-  本服务不读取 `ad_chat.suizhou_token`，也不内置任何管理员凭据。
-- 只读库凭证解析顺序（`credential_ref=SUZHOU_DB_RO`）：
-  1. 环境变量 `SUZHOU_DB_DSN` / `SUZHOU_DB_RO`（DSN 或 `{user,password}` JSON），或 `SUZHOU_DB_USER`+`SUZHOU_DB_PASSWORD`；
-  2. 平台库 `office.access_credential` 的 `PKG_suizhou_SUZHOU_DB_RO`（加密存储；与平台同一 Fernet 派生方式：
-     `OFFICE_ACCESS_PACK_KEY` 或 `JWT_SECRET`，缺省读取项目根 `.env` 中的 `JWT_SECRET`）；
-  3. 回退项目根 `.env` 的 `MYSQL_HOST/PORT/USER/PASSWORD`（当前演示可用同一连接账号，平台侧仍强制只读事务）。
-- 平台库连接：`MCP_PLATFORM_DATABASE_URL` 或 `PLATFORM_DATABASE_URL`，默认
-  `postgresql://postgres@127.0.0.1:5434/ad_new`（只读 `office.access_credential`）。
-- 数据包 `package.yaml` 只写 `credential_ref`，不写明文；资源/工具输出/日志都不返回凭证明文。
-- 可选环境变量：`MCP_SUIZHOU_PROJECT_ROOT`（项目根，默认上两级目录）、`MCP_SUIZHOU_ENV_FILE`（.env 路径）。
+- 工具调用时，HTTP 请求头 `Authorization: Bearer <当前用户随州登录态>` 会转给随州业务接口；本服务不打印、不落盘、不把登录信息放进工具结果。
+- 服务端不读取 `ad_chat.suizhou_token`；该表仅由验证脚本用来读取验证用登录态（不打印）。
+- 只读业务数据凭据来源：环境变量 `SUZHOU_DB_DSN`/`SUZHOU_DB_RO` 等，或平台库 `office.access_credential` 的 `PKG_suizhou_SUZHOU_DB_RO`（加密存储，沿用平台同一派生方式）。`package.yaml` 只写 `credential_ref`，不回显明文。
+- `package.yaml` 的 `connections/apis/tables/metrics/docs` 仅供服务内部使用；`suizhou://package` 输出的是脱敏后的业务摘要。内部表名/SQL/公式不进入模型可见结果。
 
-## 数据包
+## 数据来源与已知源系统限制
 
-- `package.yaml` 由 `docs/06-口径与数据/2026-12-23-随州供电业务系统接入包.yaml` 改写：
-  保留 `connections / apis / tables / metrics / docs`；去掉 `cases / rules / trigger / slots / permissions / acceptance_questions`。
-- `apis.path` 已含真实 context-path `/api`；`auth.loginInfo` 为内部接口（不暴露为工具），仅用于 `query_metric` 的 `data_scope`。
+- 工单、审批任务、验收记录、预算、指标等优先走随州业务接口；指标和线损可按数据包白名单从只读库查询。
+- **我的待办**：仅未分配任务；已分配给具体办理人的任务不在其中；不按日期筛选；不是全局列表。
+- **流程历史/验收**：随州额外按设备归属校验；部分仅能看摘要的账号读不到历史，已在工具返回中说明。
+- **我的待办性能**：县公司范围下源系统汇总可能较慢（本次实测约 30 秒级），工具已给足等待时间；超时会明确报超时且不返回数据。
+- **验收数据**：当前没有验收写工具，验收详情只读（且可能受上述设备归属限制）。
+- **预算调剂**：源库缺少调剂相关表，不开放；指标中也没有预算执行率，执行情况以看板为准。
+- **AI 工单数**：`ai_wo_count` 是 AI 口径镜像，不是官方工单数；官方工单数、审批、状态一律用业务工单口径。
+- **写操作**：没有找到可安全还原的测试对象，验证脚本未执行任何成功写；只验证了拒绝/无操作路径及测试对象状态未变。真实审批必须由平台本人确认闸门触发。
 
 ## 验证
 
-在线验证脚本（标准 MCP 客户端）：
-
 ```powershell
-# MCP_DEMO_PASSWORD 只用于验证脚本登录演示账号（不写入文件/回执）；不设置则跳过 live 演示登录、只跑合成范围逻辑
+# 可选：指向临时/正式 MCP 地址，默认 http://127.0.0.1:8310/mcp
+$env:MCP_SUIZHOU_URL='http://127.0.0.1:8322/mcp'
+# 演示账号登录用；不写入文件。已存演示 token 有效时不需要；没有设置则跳过 live 演示。
 $env:MCP_DEMO_PASSWORD='<演示账号口令>'
-$env:MCP_SUIZHOU_SERVER_LOG_DIR='<MCP 服务日志目录，用于扫描日志不含 token/updateStatus>'
 py -X utf8 verify_mcp.py
 ```
 
-覆盖（MCP-04）：
-- 匿名：4 个工具全部返回「需要随州登录」，无业务数据；资源（package 与三份文档）仍可读。
-- admin：可读 888091；`query_metric` 4 指标与直查一致且 `data_scope.mode=all`；`budget_execution_dashboard` 全量；
-  不调用写接口。
-- `GD20260418001`（两水供电所，`powerCompanyId=42`）：本所工单可读、外所 888091 被拒；4 个指标均按所 42 过滤
-  （2026：工单数 21、工单预算合计 626985.76、预算金额合计 618094.85、AI 工单数 21，与直查一致）；
-  看板按本人所过滤、传外所参数被随州拒绝；写外所被范围校验拒绝（不调用 updateStatus）；本所写前判断放行（仅判断）。
-- `xgscwb002`（高新区供电中心，`powerSupplyCompanyId=4`）：本县工单可读、外县 888091 被拒；
-  `budget_amount_total`/`ai_wo_count` 按县 4 过滤（2000000.00 / 194，与直查一致）；
-  `wo_count`/`wo_budget_total` 因工单表无县字段被拒；看板按本人县过滤、传外县/外所参数被拒；写外县被拒。
-- 合成 `loginInfo`（不依赖演示账号登录）：无 token、`loginInfo` 出错、所 42/县 4/无组织三种范围、工单对象放行/拒绝；
-  演示账号登录失败时脚本不重试，只用合成逻辑覆盖并如实标记警告。
-- `verify_mcp.py` 会从环境变量 `MCP_DEMO_PASSWORD` 读取演示账号口令（每个账号只尝试一次），
-  管理员口令从 `SUIZHOU_ADMIN_PASSWORD` 或本地 ENV-01 回执读取；token 仅内存使用、不打印、不落盘；
-  若设置 `MCP_SUIZHOU_SERVER_LOG_DIR`，扫描 `MCP-04-server.*.log` 确认不含各账号 token、演示口令与 `updateStatus` 调用。
-
-县公司范围用户的工单校验用只读查询 `dlj_data.t_power_company` 的 `parent_id` 映射供电所所属县公司；该表不属于指标口径表。
+- 标准 MCP 客户端：`list_tools`、`read_resource`、工具调用。
+- 管理员：只使用已存 `ad_chat.suizhou_token` 中的 admin 登录态；失效时**不重新登录 admin**，改用演示账号，并用合成 `loginInfo` 覆盖全量指标口径。
+- 演示账号：已存登录态失效时，每个账号只尝试登录一次；不重试、不猜密码。
+- 验证内容：工具名/注解/枚举、资源脱敏、无登录/无效登录无数据、10 个工具的范围与读结果、指标 4 个已知值（管理员合成口径 + 演示账号的本人范围对照）、线损年度/月度、预算看板、写工具拒绝/同状态 no-op、测试工单状态前后不变。
+- 验证脚本会打印 PASS 行；输出不包含 token、口令或 Authorization 值。

@@ -22,6 +22,8 @@ import AssistantPage from './pages/assistant/AssistantPage'
 import ChatPage from './pages/chat/ChatPage'
 import WorkbenchHome from './pages/workbench/WorkbenchHome'
 import SystemsSection from './pages/workbench/SystemsSection'
+import SystemDetail from './pages/workbench/SystemDetail'
+import SystemForm from './pages/workbench/SystemForm'
 import AgentSection from './pages/workbench/AgentSection'
 import PeopleSection from './pages/workbench/PeopleSection'
 import RecordsSection from './pages/workbench/RecordsSection'
@@ -125,6 +127,30 @@ export default function App() {
             element={
               <RequireAdmin>
                 <SystemsSection />
+              </RequireAdmin>
+            }
+          />
+          <Route
+            path="workbench/systems/new"
+            element={
+              <RequireAdmin>
+                <SystemForm />
+              </RequireAdmin>
+            }
+          />
+          <Route
+            path="workbench/systems/:code/edit"
+            element={
+              <RequireAdmin>
+                <SystemForm />
+              </RequireAdmin>
+            }
+          />
+          <Route
+            path="workbench/systems/:code"
+            element={
+              <RequireAdmin>
+                <SystemDetail />
               </RequireAdmin>
             }
           />
